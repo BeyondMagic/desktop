@@ -139,3 +139,12 @@ hl.window_rule({
 	match = { class = "^(telegram)(.*)$" },
 	stay_focused = true,
 })
+
+hl.window_rule({
+	name = "Media windows of Beeper",
+    match = {
+		class = "Beeper",
+		title = "^(Media in)(.*)$",
+	},
+	float = true,
+})
