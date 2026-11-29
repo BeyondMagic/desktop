@@ -1028,6 +1028,15 @@ target = "~/.config/dinit.d/boot.d/beeper-irc"
 root = false
 exclude = []
 
+[[configuration]]
+label = "luciole"
+
+[[configuration.item]]
+source = "./config/luciole"
+target = "~/.config/luciole"
+root = false
+exclude = []
+
 # [[configuration]]
 # label = ""
 # 

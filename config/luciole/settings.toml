@@ -1,0 +1,5 @@
+color_scheme = "auto"
+schema_version = 1
+
+[browser]
+chooser_view_mode = "grid"
