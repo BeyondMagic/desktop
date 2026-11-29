@@ -122,6 +122,8 @@ def parse-timestamp [
 	| math sum
 }
 
+const yt_dlp_plugins = (path self . | path join 'yt-dlp-plugins')
+
 # Download video.
 #
 # Dependes on:
@@ -140,7 +142,7 @@ export def download [
 	--link: string # Link of the video to download (taken from clipboard if empty).
 	--archive: string = './archive.txt' # Archive file for successful downloads.
 	--archive-failed: string = './archive-failed.txt' # Archive file for failed downloads.
-	--format: string = 'vcodec:h264,res,acodec:m4a' # Format of video and audio.
+	--format: string = '' # Optional yt-dlp format sort override (-S); empty uses best available quality.
 	--cookies-from-browser: string = 'firefox' # Use cookies from browser.
 	--list-formats # List formats of the video.
 	--extra-args : list<string> = [] # Extra arguments to pass to yt-dlp.
@@ -162,8 +164,13 @@ export def download [
 		| path expand
 
 	mut args = [
-		-S $format
-		--recode mp4
+		--plugin-dirs $yt_dlp_plugins
+		--use-postprocessor "MultiAudioSelect:when=after_filter;mode=video"
+		--use-postprocessor "MultiAudioMeta:when=after_move"
+		-f "bv*+mergeall[vcodec=none]/bv*+ba/b"
+		--audio-multistreams
+		--merge-output-format mkv
+		--remux-video mkv
 		--download-archive $archive
 		--js-runtimes bun
 		--remote-components ejs:github
@@ -183,6 +190,10 @@ export def download [
 		$link
 		...$file_name
 	]
+
+	if ($format | is-not-empty) {
+		$args = $args ++ [-S $format]
+	}
 
 	# Fix ffmpeg bug with nicovideo links due to disallowed extensions.
 	# https://github.com/yt-dlp/yt-dlp/issues/12700

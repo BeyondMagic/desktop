@@ -8,6 +8,7 @@ const default_archive_failed = '~/storage/music/youtube_failed.log'
 const default_folder = '~/storage/music/songs/'
 const default_format = '%(album,playlist_title)s/%(track_number,playlist_index)02d - %(track,title)s.%(ext)s'
 const default_max = 50
+const yt_dlp_plugins = (path self . | path join 'yt-dlp-plugins')
 
 # Add cover to image.
 export module cover {
@@ -79,9 +80,13 @@ export def download [
 		--parse-metadata "playlist_index:%(track_number)s"
 
 		# Audio Quality & Format
-		-f "ba"
-		-x
-		--audio-format opus
+		--plugin-dirs $yt_dlp_plugins
+		--use-postprocessor "MultiAudioSelect:when=after_filter;mode=music"
+		--use-postprocessor "MultiAudioMusic:when=post_process"
+		--use-postprocessor "MultiAudioMeta:when=after_move"
+		-f "mergeall[vcodec=none]/ba/b"
+		--audio-multistreams
+		--merge-output-format mkv
 
 		# Reliability & Resumption
 		# don't re-download files that already exist on disk
