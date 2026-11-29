@@ -1,5 +1,0 @@
-type = process
-depends-on = dbus
-waits-for = ags
-command = /usr/lib/xdg-desktop-portal-hyprland
-smooth-recovery = true
