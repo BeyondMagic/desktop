@@ -98,6 +98,66 @@ def "count-color" [
 	}
 }
 
+def canonical-home []: nothing -> string {
+	$nu.home-dir | path expand | str trim --right --char '/'
+}
+
+# Replace the canonical home directory prefix with `~`.
+def contract-home-path [home: string]: string -> string {
+	let target = $in
+	if ($home | is-empty) {
+		$target
+	} else if $target == $home {
+		"~"
+	} else if ($target | str starts-with $"($home)/") {
+		$"~/($target | path relative-to $home)"
+	} else {
+		$target
+	}
+}
+
+# Dereference symlinks, drop missing/non-directory paths, normalize home paths
+# to `~`/`~/...`, and merge duplicate canonical targets by summing `count` and
+# keeping the latest `last_visit`.
+def normalize-history []: any -> list<record> {
+	let items = $in
+	if ($items | is-empty) {
+		return []
+	}
+
+	let home = (canonical-home)
+
+	$items
+	| each {|row|
+		let resolved = ($row.path | path expand)
+		if ($resolved | path exists) and ($resolved | path type) == 'dir' {
+			$row | update path ($resolved | contract-home-path $home)
+		} else {
+			null
+		}
+	}
+	| compact
+	| group-by path
+	| values
+	| each {|group|
+		if ($group | length) == 1 {
+			$group.0
+		} else {
+			let latest = (
+				$group
+				| insert _ts { $in.last_visit | into datetime }
+				| sort-by _ts --reverse
+				| get 0.last_visit
+			)
+			{
+				path: $group.0.path
+				count: ($group | get count | math sum)
+				last_visit: $latest
+			}
+		}
+	}
+}
+
 # Sort directory history entries by frecency: count / (age_in_days + 1.0).
 export def "sort-by-frecency" []: any -> any {
 	let items = $in
@@ -130,13 +190,14 @@ export def "record" [
 		return
 	}
 
+	let stored_path = ($expanded | contract-home-path (canonical-home))
 	let hist_path = (history-path)
 
 	with-history-lock {
 		mut hist = (load-history $hist_path)
 		let now = (date now)
 
-		let existing = ($hist | where path == $expanded | get --optional 0)
+		let existing = ($hist | where path == $stored_path | get --optional 0)
 		if ($existing | is-not-empty) {
 			let elapsed = ($now - ($existing.last_visit | into datetime))
 			if $elapsed >= 0sec and $elapsed < $DIR_HISTORY_DEDUP_WINDOW {
@@ -144,7 +205,7 @@ export def "record" [
 			}
 
 			$hist = ($hist | each {|row|
-				if $row.path == $expanded {
+				if $row.path == $stored_path {
 					$row
 					| update count ($row.count + 1)
 					| update last_visit $now
@@ -154,18 +215,18 @@ export def "record" [
 			})
 		} else {
 			$hist = ($hist | append {
-				path: $expanded
+				path: $stored_path
 				count: 1
 				last_visit: $now
 			})
 		}
 
 		# Enforce the maximum size via a tiered eviction pipeline:
-		#   1. Drop non-existent paths.
+		#   1. Drop missing/non-dir paths, dereference symlinks, and merge duplicates.
 		#   2. Drop stale single-visit entries (count == 1 and older than 30 days).
 		#   3. Trim remaining entries by frecency score, keeping the top DIR_HISTORY_MAX.
 		if ($hist | length) > $DIR_HISTORY_MAX {
-			$hist = ($hist | where { $in.path | path exists })
+			$hist = ($hist | normalize-history)
 
 			if ($hist | length) > $DIR_HISTORY_MAX {
 				let cutoff = ($now - $DIR_HISTORY_STALE_AGE)
@@ -183,6 +244,24 @@ export def "record" [
 	} | ignore
 }
 
+# Resolve symlinks, drop missing/non-dir entries, and merge duplicate paths.
+export def "clean" []: nothing -> record {
+	let hist_path = (history-path)
+	with-history-lock {
+		let current = (load-history $hist_path)
+		let normalized = ($current | normalize-history)
+		let changed = ($normalized != $current)
+		if $changed {
+			save-history $normalized $hist_path
+		}
+		{
+			before: ($current | length)
+			after: ($normalized | length)
+			changed: $changed
+		}
+	} | default { before: 0, after: 0, changed: false }
+}
+
 export def "pick" [
 	--by-frequency  # Sort by visit count instead of recency.
 	--by-frecency   # Sort by frecency score (frequency + recency).
@@ -192,14 +271,14 @@ export def "pick" [
 	let hist_path = (history-path)
 	let max = ($max | default $DIR_HISTORY_MAX)
 
-	# Lazy cleanup: drop entries whose directories no longer exist on disk.
+	# Lazy cleanup: dereference symlinks, merge duplicates, and drop missing paths.
 	mut hist = (with-history-lock {
 		let current = (load-history $hist_path)
-		let filtered = ($current | where { $in.path | path exists })
-		if ($filtered | length) != ($current | length) {
-			save-history $filtered $hist_path
+		let normalized = ($current | normalize-history)
+		if $normalized != $current {
+			save-history $normalized $hist_path
 		}
-		$filtered
+		$normalized
 	} | default [])
 
 	if ($hist | is-empty) {
@@ -219,17 +298,18 @@ export def "pick" [
 	$hist = ($hist | first $max)
 
 	# ---- Build coloured display lines --------------------------------
-	# Field 1 (shown):  [N]  /path/to/dir   2026-11-12 10:30
-	# Field 2 (hidden): plain path
+	# Field 1 (shown):  [N]  ~/path/to/dir   2026-11-12 10:30
+	# Field 2 (hidden): expanded absolute path for preview & return
 	let lines = ($hist | each {|row|
 		let count_col = (count-color $row.count)
 		let date_str  = ($row.last_visit | format date '%Y-%m-%d %H:%M')
+		let full_path = ($row.path | path expand)
 		let display   = [
 			$"($count_col)[($row.count)]($A.reset)"
 			$"($A.cyan)($row.path)($A.reset)"
 			$"($A.dim)($date_str)($A.reset)"
 		] | str join "  "
-		$"($display)\t($row.path)"
+		$"($display)\t($full_path)"
 	} | str join (char newline))
 
 	# ---- Pick the best preview command available ---------------------
@@ -274,10 +354,9 @@ export def "pick" [
 
 	echo $selected
 
-	# Field 2 (index 1 after split) is the plain path.
+	# Field 2 (index 1 after tab split) is the expanded absolute path.
 	$selected
-	| ansi strip  # remove ANSI from field 1 (field 2 has none anyway)
-	| split row "  "
+	| split row "\t"
 	| get --optional 1
 }
 
