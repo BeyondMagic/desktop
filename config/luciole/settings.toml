@@ -2,4 +2,10 @@ color_scheme = "auto"
 schema_version = 1
 
 [browser]
-chooser_view_mode = "grid"
+chooser_directories_first = true
+chooser_grid_icon_size = 48
+chooser_hidden_last = false
+chooser_list_icon_size = 16
+chooser_sort_by = "modified"
+chooser_sort_descending = true
+chooser_view_mode = "list"
