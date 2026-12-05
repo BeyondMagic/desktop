@@ -141,7 +141,7 @@ let environment = {
 		DBTOOLS_HOME: ($xdg_cache_home + '/dbtools'),
 
 		# Path for .NET SDK runtime packs.
-		DOTNET_ROOT: ($xdg_cache_home + '/dotnet'),
+		DOTNET_ROOT: '/usr/share/dotnet',
 
 		# Path for Docker certificates and config files.
 		DOCKER_CERT_PATH: ($xdg_config_home + '/docker/'),
