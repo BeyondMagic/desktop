@@ -1,5 +1,3 @@
-# ~/.config/nushell/config.nu (or a sourced module)
-#
 # João Farias © BeyondMagic <beyondmagic@mail.ru> 2026
 
 # Initialize the PWD hook as an empty list if it doesn't exist.
