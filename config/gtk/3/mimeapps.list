@@ -2,6 +2,7 @@
 image/jpeg=swayimg.desktop;
 text/html=firefox.desktop;firefox.desktop;
 video/mp4=mpv.desktop;
+x-scheme-handler/superproductivity=superproductivity.desktop;
 
 [Default Applications]
 application/epub+zip=okularApplication_epub.desktop
@@ -50,7 +51,7 @@ text/markdown=okularApplication_md.desktop
 text/plain=okularApplication_txt.desktop
 video/x-mng=okularApplication_kimgio.desktop
 x-scheme-handler/beeper=beeper.desktop
-x-scheme-handler/superproductivity=com.super_productivity.SuperProductivity.desktop
+x-scheme-handler/superproductivity=superproductivity.desktop
 inode/directory=org.kde.dolphin.desktop
 image/avif=swayimg.desktop
 image/bmp=swayimg.desktop
