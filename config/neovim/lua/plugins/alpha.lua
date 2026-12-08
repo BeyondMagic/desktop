@@ -240,7 +240,7 @@ then
       button("g", "  Open Session", 'RainbowGreen', '<cmd>lua require("autocmd.session").pick()<CR>'),
       button("e", "  New Buffer",            'RainbowRed', ':tabnew<CR>'),
       button("f", "  Find file",             'RainbowYellow', ':Telescope find_files<CR>'),
-      button("h", "  Recently opened files", 'RainbowBlue', ':Telescope oldfiles<CR>'),
+      button("h", "  Recently opened files", 'RainbowBlue', ':AlphaOldfiles<CR>'),
       button("l", "  Projects",              'RainbowOrange', ':Telescope marks<CR>'),
       button("r", "  Frecency",          'RainbowCyan', ':Telescope oldfiles<CR>'),
       --button("m", "  Word Finder",           'RainbowViolet', ':Telescope live_grep<CR>'),
@@ -294,10 +294,48 @@ then
     --vim.api.nvim_exec('silent source ~/.config/nvim/session.vim', false)
 end
 
+--- Open Telescope `oldfiles` and change Neovim's working directory to the selected file's parent directory.
+local function open_recent_and_cd()
+  local builtin = require('telescope.builtin')
+  local actions = require('telescope.actions')
+  local action_state = require('telescope.actions.state')
+
+  local function select_and_cd(select_action)
+    return function(prompt_bufnr)
+      local picker = action_state.get_current_picker(prompt_bufnr)
+      local multi = picker:get_multi_selection()
+      local entry = (#multi > 0 and multi[1]) or action_state.get_selected_entry()
+      local target = entry and (entry.path or entry.filename or entry[1])
+
+      select_action(prompt_bufnr)
+
+      if target and target ~= '' then
+        local dir = vim.fn.fnamemodify(target, ':p:h')
+        if vim.fn.isdirectory(dir) == 1 then
+          vim.api.nvim_set_current_dir(dir)
+        end
+      end
+    end
+  end
+
+  builtin.oldfiles({
+    attach_mappings = function(_, map)
+      map({ 'i', 'n' }, '<CR>', select_and_cd(actions.select_default))
+      map({ 'i', 'n' }, '<C-x>', select_and_cd(actions.select_horizontal))
+      map({ 'i', 'n' }, '<C-v>', select_and_cd(actions.select_vertical))
+      map({ 'i', 'n' }, '<C-t>', select_and_cd(actions.select_tab))
+      return true
+    end,
+  })
+end
+
 return {
   "goolord/alpha-nvim",
   dependencies = 'kyazdani42/nvim-web-devicons',
   config = function ()
+    vim.api.nvim_create_user_command('AlphaOldfiles', open_recent_and_cd, {
+      desc = 'Open Telescope oldfiles and cd to selected file directory',
+    })
     if (options ~= nil) then
       require'alpha'.setup(options)
     end
