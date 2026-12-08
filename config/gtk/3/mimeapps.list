@@ -2,7 +2,7 @@
 image/jpeg=swayimg.desktop;
 text/html=firefox.desktop;firefox.desktop;
 video/mp4=mpv.desktop;
-x-scheme-handler/superproductivity=superproductivity.desktop;
+x-scheme-handler/antigravity=antigravity.desktop;
 
 [Default Applications]
 application/epub+zip=okularApplication_epub.desktop
@@ -133,3 +133,4 @@ video/x-flv=mpv.desktop
 video/x-ms-wmv=mpv.desktop
 video/x-ogm+ogg=mpv.desktop
 video/x-theora+ogg=mpv.desktop
+x-scheme-handler/antigravity=antigravity.desktop
