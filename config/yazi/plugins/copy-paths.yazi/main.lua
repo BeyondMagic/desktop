@@ -18,12 +18,12 @@ local get_paths = ya.sync(function()
 	return urls
 end)
 
-local function notify_error(content)
+local function notify(content, level, timeout)
 	ya.notify({
 		title = "copy-paths",
 		content = content,
-		timeout = 5,
-		level = "error",
+		timeout = timeout or 3,
+		level = level or "info",
 	})
 end
 
@@ -33,28 +33,18 @@ local function entry()
 		return
 	end
 
-	local child, spawn_err = Command("wl-copy")
-		:stdin(Command.PIPED)
-		:stdout(Command.NULL)
-		:stderr(Command.PIPED)
-		:spawn()
+	local text = table.concat(urls, "\n")
+	local out, err = Command("wl-copy")
+		:arg({ "--", text })
+		:output()
 
-	if not child then
-		notify_error("wl-copy failed to start: " .. tostring(spawn_err))
-		return
-	end
-
-	local ok, write_err = child:write_all(table.concat(urls, "\n"))
-	if not ok then
-		notify_error("wl-copy write failed: " .. tostring(write_err))
-		return
-	end
-
-	local out, wait_err = child:wait_with_output()
 	if not out or not out.status.success then
-		local detail = out and out.stderr ~= "" and out.stderr or tostring(wait_err or (out and out.status.code))
-		notify_error("wl-copy failed: " .. detail)
+		local detail = out and out.stderr ~= "" and out.stderr or tostring(err or (out and out.status.code))
+		notify("wl-copy failed: " .. detail, "error", 5)
+		return
 	end
+
+	notify(string.format("Copied %d path%s", #urls, #urls == 1 and "" or "s"), "info", 2)
 end
 
 return { entry = entry }

@@ -14,7 +14,12 @@ run = 'plugin copy-paths'
 desc = "Copy selected files to system clipboard (Wayland)"
 
 [[mgr.prepend_keymap]]
-on = ["F5"]
+on = ["Y", "y"]
+run = 'plugin copy-paths'
+desc = "Copy selected files to system clipboard (Wayland)"
+
+[[mgr.prepend_keymap]]
+on = "<F5>"
 run = 'plugin copy-paths'
 desc = "Copy selected files to system clipboard (Wayland)"
 
