@@ -412,6 +412,7 @@ export def "pick" [
 	let selected = (
 		$lines
 		| fzf --ansi
+			  --ignore-case
 			  --scheme=path
 			  --delimiter "\t"
 			  --with-nth 1

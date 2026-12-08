@@ -206,6 +206,7 @@ def pick-session [sessions: list<record>]: nothing -> string {
 		(
 			$lines
 			| fzf --ansi
+				--ignore-case
 				--nth 1
 				--delimiter "\t"
 				--with-nth 1
