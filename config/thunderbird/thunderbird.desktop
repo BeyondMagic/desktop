@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=Thunderbird (Nightly)
-Comment=Mail & News Reader (Nightly)
-GenericName=Mail Client & News Reader (Nightly)
+Name=Thunderbird
+Comment=Mail & News Reader
+GenericName=Mail Client & News Reader
 Exec=hypr-minimize --type open --class thunderbird
 Icon=thunderbird
 Terminal=false
