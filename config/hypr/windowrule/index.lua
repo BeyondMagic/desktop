@@ -148,3 +148,12 @@ hl.window_rule({
 	},
 	float = true,
 })
+
+hl.window_rule({
+	name = "Floating color picker",
+    match = {
+		class = "(.*)Color Picker$",
+		-- title = "^(Media in)(.*)$",
+	},
+	float = true,
+})
