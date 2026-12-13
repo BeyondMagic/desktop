@@ -2,6 +2,8 @@
 #
 # João Farias © BeyondMagic <beyondmagic@mail.ru> 2026
 
+use fork.nu
+
 export def main [
 	--type: string # Type of action to perform: 'in', 'out', 'reset', 'screenshot'.
 	--difference: float = 0.15 # Difference percentage for zooming in or out.
@@ -22,7 +24,8 @@ export def main [
 		),
 		'reset' => (1.0),
 		'screenshot' => {
-			^fork.nu `grim -g (slurp) - | tensaku -f - --disable-notifications --copy-command wl-copy`
+			# Escape `$` as `\$` because `fork.nu` passes the closure body inside double quotes to `sh -c`.
+			fork { ^wayfreeze --after-freeze-cmd 'set -e; trap "killall wayfreeze 2>/dev/null || true" EXIT; GEOM=\$(slurp); IMG=\$(grim -g "\$GEOM" - | base64); killall wayfreeze; echo "\$IMG" | base64 -d | tensaku -f - --disable-notifications --copy-command wl-copy' }
 			sleep 0.25sec
 			1.0
 		},
