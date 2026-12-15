@@ -91,6 +91,7 @@ read {
   'plugins.vim-sandwhich',
   'plugins.vim-signify',
   'plugins.blink-cmp',
+  'plugins.render-markdown',
   'plugins.sidekick'
 
 }
