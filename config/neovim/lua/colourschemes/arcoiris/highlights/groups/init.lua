@@ -69,7 +69,6 @@ read {
   'plugins.fern',
   'plugins.gitsigns-nvim',
   'plugins.indent-blankline-nvim',
-  'plugins.lazy-nvim',
   'plugins.lsp',
   'plugins.lspsaga-nvim',
   'plugins.mini-nvim',
