@@ -1,11 +1,13 @@
 -- The bottom line (the main bar).
-
 return {
-  'nvim-lualine/lualine.nvim',
-  branch = 'master',
-  -- Some optional icons
-  dependencies = 'kyazdani42/nvim-web-devicons',
-  config = function()
+  src = 'nvim-lualine/lualine.nvim',
+  version = 'master',
+  deps = {
+    'nvim-tree/nvim-web-devicons',
+    'AndreM222/copilot-lualine',
+  },
+  defer = false,
+  setup = function()
     -- Eviline config for lualine
     -- Author: shadmansaleh
     -- Credit: glepnir
@@ -409,5 +411,5 @@ return {
 
     -- Now don't forget to initialize lualine
     lualine.setup(config)
-  end
+  end,
 }

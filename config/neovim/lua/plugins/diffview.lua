@@ -2,21 +2,24 @@
 --local actions = require("diffview.actions")
 
 return {
-  'sindrets/diffview.nvim',
-  dependencies = 'nvim-lua/plenary.nvim',
-  opts = {
-    enhanced_diff_hl = true,
-    hooks = {
-      diff_buf_read = function(bufnr)
-        vim.opt_local.foldlevel = 99
-        vim.opt_local.foldenable = false
-      end,
-      diff_buf_win_enter = function(bufnr)
-        vim.opt_local.foldlevel = 99
-        vim.opt_local.foldenable = false
-      end
-    }
-  }
+  src = 'sindrets/diffview.nvim',
+  deps = { 'nvim-lua/plenary.nvim' },
+  setup = function()
+    require('diffview').setup({
+      enhanced_diff_hl = true,
+      hooks = {
+        diff_buf_read = function(bufnr)
+          vim.opt_local.foldlevel = 99
+          vim.opt_local.foldenable = false
+        end,
+        diff_buf_win_enter = function(bufnr)
+          vim.opt_local.foldlevel = 99
+          vim.opt_local.foldenable = false
+        end
+      }
+    })
+  end,
+}
   --config = {
   --  diff_binaries    = false,    -- Show diffs for binaries
   --  enhanced_diff_hl = false, -- See ':h diffview-config-enhanced_diff_hl'
@@ -188,4 +191,3 @@ return {
   --    }
   --  }
   --}
-}

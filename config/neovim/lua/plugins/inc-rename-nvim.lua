@@ -1,7 +1,6 @@
 return {
-	"smjonas/inc-rename.nvim",
-	opts = {}
-	-- config = function()
-	-- 	require("inc_rename").setup()
-	-- end,
+	src = 'smjonas/inc-rename.nvim',
+	setup = function()
+		require('inc_rename').setup({})
+	end,
 }

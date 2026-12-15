@@ -1,13 +1,13 @@
 -- Winbar with context.
 return {
-  'utilyre/barbecue.nvim',
-  dependencies = {
-    -- 'neovim/nvim-lspconfig',
+  src = 'utilyre/barbecue.nvim',
+  deps = {
     'SmiteshP/nvim-navic',
-    'kyazdani42/nvim-web-devicons', -- Optional
+    'nvim-tree/nvim-web-devicons',
   },
+  setup = function()
+    require('barbecue').setup({
   -- If you set this to false, floating windows will look weird
-  opts = {
     exclude_float = true,
 
     -- Instead of excluding countless number of filetypes, barbecue tries to only show on some buftypes
@@ -129,5 +129,6 @@ return {
       context_operator       = { fg = COLOUR.red_0 },
       context_type_parameter = { fg = COLOUR.yellow_0 },
     }
-  }
+    })
+  end,
 }

@@ -1,17 +1,16 @@
 -- Telescope, a see-all-through file manager.
 return {
-  'nvim-telescope/telescope.nvim',
-  dependencies = {
+  src = 'nvim-telescope/telescope.nvim',
+  deps = {
     'nvim-lua/popup.nvim',
-    'nvim-lua/plenary.nvim'
+    'nvim-lua/plenary.nvim',
   },
-  config = function()
-
+  setup = function()
     local actions    = require 'telescope.actions'
     local sorters    = require 'telescope.sorters'
     local previewers = require 'telescope.previewers'
 
-    require 'telescope'.setup {
+    require('telescope').setup({
       defaults = {
         mappings = {
           i = {
@@ -67,6 +66,6 @@ return {
       },
 
       extensions_list = { "themes", "terms" },
-    }
-  end
+    })
+  end,
 }

@@ -1,8 +1,9 @@
 -- Trouble for diagnostics of plugins
 return {
-  'folke/trouble.nvim',
-  dependencies = 'kyazdani42/nvim-web-devicons',
-  opts = {
+  src = 'folke/trouble.nvim',
+  deps = { 'nvim-tree/nvim-web-devicons' },
+  setup = function()
+    require('trouble').setup({
     -- your configuration comes here
     -- or leave it empty to use the default settings
     -- refer to the configuration section below
@@ -52,5 +53,6 @@ return {
       other       = "﫠"
     },
     use_diagnostic_signs = false -- enabling this will use the signs defined in your lsp client
-  },
+    })
+  end,
 }

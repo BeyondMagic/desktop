@@ -330,14 +330,15 @@ local function open_recent_and_cd()
 end
 
 return {
-  "goolord/alpha-nvim",
-  dependencies = 'kyazdani42/nvim-web-devicons',
-  config = function ()
+  src = 'goolord/alpha-nvim',
+  deps = { 'nvim-tree/nvim-web-devicons' },
+  defer = false,
+  setup = function()
     vim.api.nvim_create_user_command('AlphaOldfiles', open_recent_and_cd, {
       desc = 'Open Telescope oldfiles and cd to selected file directory',
     })
     if (options ~= nil) then
-      require'alpha'.setup(options)
+      require('alpha').setup(options)
     end
-  end
+  end,
 }

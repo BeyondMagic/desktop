@@ -1,23 +1,12 @@
 -- Move faster between context.
-
 return {
-  'andymass/vim-matchup',
-  dependencies = 'nvim-treesitter/nvim-treesitter',
-  opts = {
-    highlight = {
-      enable = true,
-      disable = {},
-    },
-    indent = {
-      enable = false,
-      disable = {},
-    },
-    autotag = {
-      enable = true,
-    },
-    matchup = {
-      enable = true, -- mandatory, false will disable the whole extension
-      --disable = { "c", "ruby" },  -- optional, list of language that will be disabled
-    },
-  }
+	src = 'andymass/vim-matchup',
+	deps = { 'nvim-treesitter/nvim-treesitter' },
+	setup = function()
+		require('match-up').setup({
+			treesitter = {
+				enabled = true,
+			},
+		})
+	end,
 }

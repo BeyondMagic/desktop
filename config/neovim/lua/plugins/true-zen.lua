@@ -1,7 +1,8 @@
 -- True-Zen Mode (Only for Narrow)
 return {
-  'Pocco81/true-zen.nvim',
-  opts = {
+  src = 'Pocco81/true-zen.nvim',
+  setup = function()
+    require('true-zen').setup({
     modes = {                    -- configurations per mode
       ataraxis = {
         shade = "dark",          -- if `dark` then dim the padding windows, otherwise if it's `light` it'll brighten said windows
@@ -87,5 +88,6 @@ return {
       twilight = true, -- enable twilight (ataraxis)
       lualine = true,  -- hide nvim-lualine (ataraxis)
     },
-  }
+    })
+  end,
 }

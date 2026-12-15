@@ -1,31 +1,29 @@
+-- Treesitter (main branch; `:TSUpdate` runs automatically via PackChanged hook).
+-- Installed parsers reference:
+--   c, lua, markdown, markdown_inline, vim, nu, css, html,
+--   javascript, latex, scss, tsx, typst, yaml
 return {
-	'nvim-treesitter/nvim-treesitter',
-	build = ':TSUpdate',
-	depedencies = {
-		-- Additional Nushell parser
-		{ "nushell/tree-sitter-nu", build = ":TSUpdate nu" },
+	{
+		src = 'nvim-treesitter/nvim-treesitter',
+		version = 'main',
+		defer = false,
+		priority = 700,
+		hook = function(ev)
+			if ev.data.kind == 'install' or ev.data.kind == 'update' then
+				if not ev.data.active then
+					vim.cmd.packadd('nvim-treesitter')
+				end
+				vim.cmd('TSUpdate')
+			end
+		end,
+		setup = function()
+			require('nvim-treesitter').setup({})
+		end,
 	},
-	opts = {
-		ensure_installed = {
-			"c",
-			"lua",
-			"markdown",
-			"vim",
-			"nu",
-			"css",
-			"html",
-			"javascript",
-			"latex",
-			"scss",
-			"tsx",
-			"typst"
-		},
-		highlight = {
-			enable = true
-		},
-		indent = {
-			enable = true
-		},
-		auto_install = true
-	}
+	{
+		src = 'nvim-treesitter/nvim-treesitter-textobjects',
+		version = 'main',
+		defer = false,
+		priority = 690,
+	},
 }

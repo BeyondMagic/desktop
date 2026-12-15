@@ -1,10 +1,9 @@
 -- Rooter plugin, to go to the project workin directory automatically upon entering its within files.
 
 return {
-  'ahmedkhalf/project.nvim',
-  config = function()
-
-    require'project_nvim'.setup {
+  src = 'ahmedkhalf/project.nvim',
+  setup = function()
+    require('project_nvim').setup({
       -- Manual mode doesn't automatically change your root directory, so you have
       -- the option to manually do so using `:ProjectRoot` command.
       manual_mode = true,
@@ -44,7 +43,7 @@ return {
 
       -- Path where project.nvim will store the project history for use in
       -- telescope
-      datapath = vim.fn.stdpath"data",
-    }
-  end
+      datapath = vim.fn.stdpath("data"),
+    })
+  end,
 }

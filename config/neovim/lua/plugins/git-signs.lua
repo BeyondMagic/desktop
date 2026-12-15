@@ -1,9 +1,10 @@
 -- Show signs of GIT written in lua
-return { 'lewis6991/gitsigns.nvim',
-  dependencies = { 'nvim-lua/plenary.nvim' },
-  config = function ()
-
-    require 'gitsigns'.setup {
+return {
+  src = 'lewis6991/gitsigns.nvim',
+  deps = { 'nvim-lua/plenary.nvim' },
+  defer = false,
+  setup = function()
+    require('gitsigns').setup({
       signcolumn = true,  -- Toggle with `:Gitsigns toggle_signs`
       numhl      = false, -- Toggle with `:Gitsigns toggle_numhl`
       linehl     = false, -- Toggle with `:Gitsigns toggle_linehl`
@@ -53,10 +54,8 @@ return { 'lewis6991/gitsigns.nvim',
         row = 0,
         col = 1
     },
+})
 
-    require 'plugins.extra.git-signs'.setup()
-
-  }
-
-  end
+require('plugins.extra.git-signs').setup()
+  end,
 }

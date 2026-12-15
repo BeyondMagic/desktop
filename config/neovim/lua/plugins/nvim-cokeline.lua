@@ -1,8 +1,9 @@
 -- Tabs of buffers.
-
 return {
-	'noib3/nvim-cokeline',
-	opts = {
+	src = 'noib3/nvim-cokeline',
+	defer = false,
+	setup = function()
+		require('cokeline').setup({
 		-- Only show the bufferline when there are at least this many visible buffers.
 		-- default: `1`.
 		show_if_buffers_are_at_least = 1,
@@ -209,5 +210,6 @@ return {
 				},
 			},
 		},
-	},
+		})
+	end,
 }

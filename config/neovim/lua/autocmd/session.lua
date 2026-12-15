@@ -96,7 +96,7 @@ local EPHEMERAL_FILETYPES = {
 	TelescopeResults = true,
 	qf = true,
 	notify = true,
-	lazy = true,
+	['nvim-pack'] = true,
 	mason = true,
 }
 

@@ -1,7 +1,8 @@
 -- Dim
 return {
-  "folke/twilight.nvim",
-  opts = {
+  src = 'folke/twilight.nvim',
+  setup = function()
+    require("twilight").setup({
     dimming = {
       alpha = 0.5, -- amount of dimming
       -- we try to get the foreground from the highlight groups or fallback color
@@ -22,5 +23,6 @@ return {
       "if_statement",
     },
     exclude = {}, -- exclude these filetypes
-  }
+    })
+  end,
 }

@@ -1,6 +1,7 @@
 return {
-  'b0o/incline.nvim',
-  opts = {
+  src = 'b0o/incline.nvim',
+  setup = function()
+    require('incline').setup({
     debounce_threshold = {
       falling = 50,
       rising = 0
@@ -60,5 +61,6 @@ return {
       },
       zindex = 10
     }
-  }
+    })
+  end,
 }

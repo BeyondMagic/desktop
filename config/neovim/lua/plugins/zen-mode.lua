@@ -1,8 +1,7 @@
-local lualine = require('lualine')
-
 return {
-  'folke/zen-mode.nvim',
-  opts = {
+  src = 'folke/zen-mode.nvim',
+  setup = function()
+    require('zen-mode').setup({
     window = {
       backdrop = 0.95, -- shade the backdrop of the Zen window. Set to 1 to keep the same as Normal
       -- height and width can be:
@@ -51,7 +50,7 @@ return {
       vim.cmd('highlight! link StatusLine NonText')
       vim.cmd('highlight! link ZenBg NonText')
       vim.cmd("set statusline=''")
-      lualine.hide()
+      require('lualine').hide()
     end,
 
     ---- callback where you can add custom code when the Zen window closes
@@ -60,7 +59,8 @@ return {
         vim.b.quitting = 0
         vim.cmd 'q'
       end
-      lualine.hide({ unhide = true })
+      require('lualine').hide({ unhide = true })
     end,
-  }
+    })
+  end,
 }
