@@ -20,6 +20,12 @@ return {
 			latex = {
 				enabled = true,
 			},
+			overrides = {
+				preview = {
+					render_modes = true,
+					anti_conceal = { enabled = false },
+				},
+			},
 		})
 
 		vim.keymap.set('n', '<leader>mt', '<cmd>RenderMarkdown toggle<cr>', { desc = 'Markdown: Toggle render' })
