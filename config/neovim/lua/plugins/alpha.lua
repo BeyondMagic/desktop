@@ -187,6 +187,58 @@ local function open_recent_and_cd()
 	})
 end
 
+--- Return true when `buf` is a listed non-alpha buffer with actual content or a name
+--- (ignores the empty unnamed `[No Name]` buffer created on bare startup).
+--- @param buf integer
+--- @param alpha_buf integer
+--- @return boolean
+local function is_real_buffer(buf, alpha_buf)
+	if buf <= 0 or buf == alpha_buf or not vim.api.nvim_buf_is_valid(buf) then
+		return false
+	end
+	if not vim.bo[buf].buflisted or vim.bo[buf].filetype == 'alpha' then
+		return false
+	end
+	if vim.api.nvim_buf_get_name(buf) ~= '' or vim.bo[buf].buftype ~= '' or vim.bo[buf].modified then
+		return true
+	end
+	if vim.api.nvim_buf_line_count(buf) > 1 then
+		return true
+	end
+	return (vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or '') ~= ''
+end
+
+--- Close the Alpha dashboard: return to the previous listed buffer if one exists,
+--- or quit Neovim (`:q`) when Alpha is the only open buffer.
+local function close_alpha()
+	local alpha_buf = vim.api.nvim_get_current_buf()
+	local target
+
+	local alt = vim.fn.bufnr('#')
+	if is_real_buffer(alt, alpha_buf) then
+		target = alt
+	else
+		local best_used = -1
+		for _, info in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
+			if is_real_buffer(info.bufnr, alpha_buf) then
+				if (info.lastused or 0) > best_used then
+					best_used = info.lastused or 0
+					target = info.bufnr
+				end
+			end
+		end
+	end
+
+	if target then
+		vim.api.nvim_win_set_buf(0, target)
+		if vim.api.nvim_buf_is_valid(alpha_buf) then
+			pcall(vim.api.nvim_buf_delete, alpha_buf, { force = true })
+		end
+	else
+		vim.cmd('q')
+	end
+end
+
 return {
 	src = 'goolord/alpha-nvim',
 	deps = { 'nvim-tree/nvim-web-devicons' },
@@ -194,6 +246,16 @@ return {
 	setup = function()
 		vim.api.nvim_create_user_command('AlphaOldfiles', open_recent_and_cd, {
 			desc = 'Open Telescope oldfiles and cd to selected file directory',
+		})
+
+		vim.api.nvim_create_autocmd('FileType', {
+			group = vim.api.nvim_create_augroup('user_alpha_keymaps', { clear = true }),
+			pattern = 'alpha',
+			callback = function(ev)
+				local opts = { buffer = ev.buf, silent = true, nowait = true, desc = 'Close Alpha dashboard' }
+				vim.keymap.set('n', '<Esc>', close_alpha, opts)
+				vim.keymap.set('n', 'q', close_alpha, opts)
+			end,
 		})
 
 		require('alpha').setup({
