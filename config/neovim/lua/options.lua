@@ -180,3 +180,6 @@ option('synmaxcol', 200, {})
 
 -- lazyredraw
 option('lazyredraw', true, {})
+
+-- neovim on save sends the watchnotify signal too quickly, which some watchers immediately try to update when the file is halfway written, like zensical, how to fix
+vim.opt.backupcopy = "yes"
