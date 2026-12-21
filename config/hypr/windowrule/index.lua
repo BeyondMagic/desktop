@@ -157,3 +157,12 @@ hl.window_rule({
 	},
 	float = true,
 })
+
+hl.window_rule({
+	name = "Floating directory picker",
+    match = {
+		class = "dev.noctalia.luciole-chooser",
+		-- title = "^(Media in)(.*)$",
+	},
+	float = true,
+})
