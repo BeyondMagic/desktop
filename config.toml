@@ -119,6 +119,12 @@ root = false
 exclude = []
 
 [[configuration.item]]
+source = "./config/xdg-desktop-portal/dinit/xdg-desktop-portal-hyprland"
+target = "~/.config/dinit.d/xdg-desktop-portal-hyprland"
+root = false
+exclude = []
+
+[[configuration.item]]
 source = "./config/xdg-desktop-portal/portals.conf"
 target = "~/.config/xdg-desktop-portal/portals.conf"
 root = false
