@@ -25,7 +25,7 @@ desc = "Copy selected files to system clipboard (Wayland)"
 
 [[mgr.prepend_keymap]]
 on = ["Y", "d"]
-run = "shell 'pwd | wl-copy' --confirm"
+run = "shell 'pwd | wl-copy --trim-newline' --confirm"
 desc = "Copy current directory path to clipboard"
 
 # [[mgr.prepend_keymap]]
@@ -70,7 +70,7 @@ desc = "Download video from URL into current directory"
 
 [[mgr.prepend_keymap]]
 on = ["e"]
-run = "shell '$EDITOR %h' --block"
+run = "shell '$EDITOR %s' --block"
 desc = "Open with default editor"
 
 [[mgr.prepend_keymap]]
