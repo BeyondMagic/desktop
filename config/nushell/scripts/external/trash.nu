@@ -164,6 +164,238 @@ export def list [
 	| sort-by size --reverse
 }
 
+# Derive the `.trashinfo` path corresponding to a trashed item path under `.../files/<name>`.
+def trashinfo-path [trashed: path]: nothing -> path {
+	$trashed | path dirname | path dirname | path join "info" $"($trashed | path basename).trashinfo"
+}
+
+# Strip trailing slashes while preserving filesystem root `/`.
+def strip-trailing-slashes []: string -> string {
+	let s = $in
+	if $s == "/" { $s } else { $s | str replace --regex '/+$' '' }
+}
+
+# Match a target name, original path, or trashed path against `trash list` entries.
+def resolve-restore-candidates [
+	target: string
+	items: table
+]: nothing -> table {
+	let clean = ($target | strip-trailing-slashes)
+	let expanded = ($clean | path expand --no-symlink | strip-trailing-slashes)
+
+	let exact = ($items | where {|row|
+		(
+			$row.original == $expanded
+			or $row.original == $clean
+			or $row.path == $expanded
+			or $row.path == $clean
+		)
+	})
+
+	if ($exact | is-not-empty) {
+		return $exact
+	}
+
+	if not ($clean | str contains "/") {
+		return ($items | where {|row|
+			(
+				($row.original | path basename) == $clean
+				or ($row.path | path basename) == $clean
+			)
+		})
+	}
+
+	[]
+}
+
+# Choose a trashed item interactively when multiple candidates exist or no target was given.
+def pick-restore-candidate [
+	items: table
+	prompt: string
+]: nothing -> list<any> {
+	let chosen = ($items | input list --fuzzy --display {|row|
+		let ts = if ($row.datetime? | is-not-empty) {
+			$row.datetime | format date '%Y-%m-%d %H:%M:%S'
+		} else {
+			"unknown"
+		}
+		$"($row.original)  \(($row.size)\)  ($ts)"
+	} $prompt)
+
+	if ($chosen | is-empty) { [] } else { [ $chosen ] }
+}
+
+# Restore one or more trashed files back to their original path (or `--into`).
+export def restore [
+	target?: string # File name, original path, or trashed path to restore.
+	--into: path    # Restore into a directory or to a custom file path instead of the original path.
+	--force (-f)    # Overwrite destination if it already exists.
+	--all (-a)      # Restore all matches without prompting when multiple entries match.
+	--dry-run (-n)  # Return the restore plan without moving anything.
+]: any -> any {
+	let piped = $in
+	let piped_type = ($piped | describe)
+	let from_pipe = ($piped_type != "nothing")
+
+	if $from_pipe and ($target | is-not-empty) {
+		error make { msg: "Provide either piped items or a target argument, not both." }
+	}
+
+	let candidates = if $from_pipe {
+		let rows = if ($piped_type | str starts-with "record") {
+			[ $piped ]
+		} else if $piped_type == "string" {
+			resolve-restore-candidates $piped (list)
+		} else if ($piped_type | str starts-with "list<string>") {
+			let items = (list)
+			$piped | each {|t|
+				let found = (resolve-restore-candidates $t $items)
+				if ($found | is-empty) {
+					error make { msg: $"No matching item found in trash: ($t)" }
+				}
+				$found
+			} | flatten
+		} else {
+			$piped
+		}
+
+		for row in $rows {
+			if ($row.path? | is-empty) {
+				error make { msg: "Piped rows must include a `path` column (e.g. from `trash list`)." }
+			}
+		}
+
+		$rows
+	} else if ($target | is-not-empty) {
+		let items = (list)
+		let matches = (resolve-restore-candidates $target $items)
+
+		if ($matches | is-empty) {
+			error make { msg: $"No matching item found in trash: ($target)" }
+		}
+
+		if ($matches | length) == 1 or $all or $dry_run {
+			$matches
+		} else if (is-terminal --stdin) {
+			pick-restore-candidate $matches $"Multiple trash entries match '($target)'; pick one to restore:"
+		} else {
+			let options = ($matches | each {|r| $"  ($r.original) \(($r.path)\)" } | str join "\n")
+			error make { msg: $"Multiple trash entries match '($target)'. Pass --all or a specific path:\n($options)" }
+		}
+	} else {
+		let items = (list)
+		if ($items | is-empty) {
+			if $dry_run { return [] }
+			return
+		}
+
+		if $all or $dry_run {
+			$items
+		} else if (is-terminal --stdin) {
+			pick-restore-candidate $items "Select trashed item to restore:"
+		} else {
+			error make { msg: "Specify a target, pass --all, or pipe rows from `trash list`." }
+		}
+	}
+
+	if ($candidates | is-empty) {
+		if $dry_run { return [] }
+		return
+	}
+
+	let into_is_dir = if ($into | is-not-empty) {
+		let into_expanded = ($into | path expand --no-symlink | strip-trailing-slashes)
+		(($into_expanded | path type) == "dir") or ($into | str ends-with "/")
+	} else {
+		false
+	}
+
+	if ($into | is-not-empty) and (not $into_is_dir) and (($candidates | length) > 1) {
+		error make { msg: $"Cannot restore multiple items to single file path: ($into) \(pass a directory ending in `/` or an existing directory\)" }
+	}
+
+	# Validate and build the full plan before touching the filesystem.
+	let plan = ($candidates | each {|row|
+		let trashed = ($row.path | strip-trailing-slashes)
+		if ($trashed | path type | is-empty) {
+			error make { msg: $"Trashed file does not exist: ($trashed)" }
+		}
+
+		let original = ($row.original? | default "")
+		let destination = if ($into | is-not-empty) {
+			let into_clean = ($into | path expand --no-symlink | strip-trailing-slashes)
+			if $into_is_dir {
+				let leaf = if ($original | is-not-empty) {
+					$original | path basename
+				} else {
+					$trashed | path basename
+				}
+				$into_clean | path join $leaf
+			} else {
+				$into_clean
+			}
+		} else {
+			if ($original | is-empty) {
+				error make { msg: $"Trash entry ($trashed) has no original path; pass --into to specify a destination." }
+			}
+			$original | strip-trailing-slashes
+		}
+
+		if $destination == $trashed {
+			error make { msg: $"Destination is identical to trashed path: ($destination)" }
+		}
+
+		if not $force and ($destination | path type | is-not-empty) {
+			error make { msg: $"Destination already exists: ($destination) \(use --force to overwrite\)" }
+		}
+
+		{
+			datetime: ($row.datetime? | default null)
+			size: ($row.size? | default null)
+			original: $original
+			destination: $destination
+			path: $trashed
+			info: (trashinfo-path $trashed)
+		}
+	})
+
+	let dup_dests = ($plan | group-by destination | transpose dest rows | where { ($in.rows | length) > 1 } | get dest)
+	if ($dup_dests | is-not-empty) {
+		error make { msg: $"Multiple items resolve to the same destination: ($dup_dests | str join ', ')" }
+	}
+
+	if $dry_run {
+		return ($plan | select datetime size original destination path)
+	}
+
+	$plan | each {|item|
+		let parent = ($item.destination | path dirname)
+		if ($parent | path type | is-empty) {
+			mkdir $parent
+		}
+
+		if $force and ($item.destination | path type | is-not-empty) {
+			^rm -rf -- $item.destination
+		}
+
+		let mv_res = (^mv -T -- $item.path $item.destination | complete)
+		if $mv_res.exit_code != 0 {
+			error make { msg: $"Failed to restore ($item.path) to ($item.destination): ($mv_res.stderr | str trim)" }
+		}
+
+		if ($item.info | path type | is-not-empty) {
+			^rm -f -- $item.info
+		}
+
+		{
+			datetime: $item.datetime
+			size: $item.size
+			original: $item.original
+			destination: $item.destination
+		}
+	}
+}
+
 # Permanently delete trashed files (all, older than a duration, or piped from `list`).
 export def clear [
 	--force (-f)           # Delete without asking for confirmation.
@@ -252,7 +484,7 @@ export def clear [
 		$targets
 		| each {|row|
 			let trashed = $row.path
-			let info_file = ($trashed | path dirname | path dirname | path join "info" $"($trashed | path basename).trashinfo")
+			let info_file = (trashinfo-path $trashed)
 			[ $trashed $info_file ]
 		}
 		| flatten
