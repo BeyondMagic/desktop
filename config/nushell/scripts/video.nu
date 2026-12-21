@@ -206,6 +206,14 @@ export def download [
 		]
 	}
 
+	# Reddit requires browser TLS/header impersonation for yt-dlp requests.
+	if $link =~ '(?i)^https?://([^/]+\.)?(reddit\.com|redd\.it)(?::\d+)?(/|\?|#|$)' {
+		$args = $args ++ [
+			--impersonate
+			firefox
+		]
+	}
+
 	if (not $playlist) {
 		$args = $args ++ [
 			--no-playlist
