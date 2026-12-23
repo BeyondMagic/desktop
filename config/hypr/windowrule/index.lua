@@ -20,7 +20,7 @@ no_blur_rule("pavucontrol", "^(pavucontrol)(.*)$")
 no_blur_rule("thunar", "^(thunar)(.*)$")
 no_blur_rule("torrent", "^(torrent)(.*)$")
 no_blur_rule("songrec", "^(SongRec)(.*)$")
-no_blur_rule("thunderbird", "^(Thunderbird)(.*)$")
+no_blur_rule("hyperbox", "^(email.hyperbox.Hyperbox)(.*)$")
 no_blur_rule("lxappearance", "^(Lxappearance)(.*)$")
 no_blur_rule("qalculate", "^(Qalculate)(.*)$")
 
