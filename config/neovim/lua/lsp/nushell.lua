@@ -5,7 +5,7 @@ vim.lsp.config("nushell", {
 		"nu",
 		"--no-config-file",
 		"--include-path",
-		"/home/dream/.config/nushell/scripts",
+		vim.fn.expand("~/.config/nushell/scripts"),
 		"--lsp",
 	},
 
