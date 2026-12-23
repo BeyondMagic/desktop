@@ -1,4 +1,5 @@
 type = process
 command = /usr/bin/beeper --no-sandbox --enable-features=UseOzonePlatform --ozone-platform=wayland --enable-wayland-ime
-waits-for = ags
+logfile = $HOME/.local/state/dinit/beeper.log
 smooth-recovery = true
+waits-for = ags

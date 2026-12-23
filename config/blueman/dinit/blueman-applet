@@ -1,6 +1,6 @@
 type = process
 command = /usr/bin/blueman-applet
-depends-on = dbus
-waits-for = dbus
-waits-for = ags
+logfile = $HOME/.local/state/dinit/blueman-applet.log
 smooth-recovery = true
+depends-on = dbus
+waits-for = ags

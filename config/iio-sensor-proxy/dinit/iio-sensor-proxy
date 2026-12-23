@@ -1,5 +1,5 @@
 type = process
 command = /usr/lib/iio-sensor-proxy
-depends-on = dbus
-waits-for = dbus
+logfile = /var/log/dinit/iio-sensor-proxy.log
 smooth-recovery = true
+depends-on = dbus

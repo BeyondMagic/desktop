@@ -1,6 +1,6 @@
 type = process
 command = /usr/local/bin/flameshot
-depends-on = dbus
-waits-for = dbus
-waits-for = ags
+logfile = $HOME/.local/state/dinit/flameshot.log
 smooth-recovery = true
+depends-on = dbus
+waits-for = ags

@@ -1,5 +1,5 @@
 type = process
 command = /usr/bin/hyperbox
-depends-on = dbus
-waits-for = dbus
+logfile = $HOME/.local/state/dinit/hyperbox.log
 smooth-recovery = true
+depends-on = dbus

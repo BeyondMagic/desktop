@@ -1,5 +1,5 @@
 type = process
 command = /usr/bin/gammastep
-depends-on = dbus
-waits-for = dbus
+logfile = $HOME/.local/state/dinit/gammastep.log
 smooth-recovery = true
+depends-on = dbus

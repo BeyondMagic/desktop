@@ -1,5 +1,5 @@
 type = process
 command = /usr/bin/pipewire-pulse
-depends-on = pipewire
-waits-for = pipewire
+logfile = $HOME/.local/state/dinit/pipewire-pulse.log
 smooth-recovery = true
+depends-on = pipewire

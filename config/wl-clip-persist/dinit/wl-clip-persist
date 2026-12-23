@@ -1,4 +1,5 @@
 type = process
-depends-on = dbus
-command = wl-clip-persist --clipboard regular
+command = /usr/bin/wl-clip-persist --clipboard regular
+logfile = $HOME/.local/state/dinit/wl-clip-persist.log
 smooth-recovery = true
+depends-on = dbus

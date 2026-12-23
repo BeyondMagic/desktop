@@ -1,4 +1,5 @@
 type = process
 command = /usr/bin/nm-applet
-waits-for = ags
+logfile = $HOME/.local/state/dinit/nm-applet.log
 smooth-recovery = true
+waits-for = ags

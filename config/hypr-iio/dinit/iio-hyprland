@@ -1,5 +1,6 @@
 type = process
 command = /usr/bin/iio-hyprland
+logfile = $HOME/.local/state/dinit/iio-hyprland.log
+smooth-recovery = true
 depends-on = dbus
 waits-for = ags
-smooth-recovery = true

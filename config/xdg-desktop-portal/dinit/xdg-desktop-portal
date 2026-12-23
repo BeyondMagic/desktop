@@ -1,5 +1,6 @@
 type = process
+command = /usr/lib/xdg-desktop-portal
+logfile = $HOME/.local/state/dinit/xdg-desktop-portal.log
+smooth-recovery = true
 depends-on = dbus
 waits-for = ags
-command = /usr/lib/xdg-desktop-portal
-smooth-recovery = true

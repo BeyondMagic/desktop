@@ -1,4 +1,5 @@
 type = process
 command = /usr/local/bin/rclone-daemon start --drive onedrive --mount ~/storage/onedrive --vfs-cache-mode full
 stop-command = /usr/local/bin/rclone-daemon quit --mount ~/storage/onedrive
+logfile = $HOME/.local/state/dinit/rclone-daemon-onedrive.log
 smooth-recovery = true

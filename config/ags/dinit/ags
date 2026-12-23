@@ -1,6 +1,6 @@
 type = process
 command = /usr/bin/ags run
 stop-command = /usr/bin/ags quit
-depends-on = dbus
-waits-for = dbus
+logfile = $HOME/.local/state/dinit/ags.log
 smooth-recovery = true
+depends-on = dbus

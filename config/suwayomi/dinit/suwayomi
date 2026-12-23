@@ -1,6 +1,6 @@
 type = process
 command = /usr/bin/suwayomi-server
 run-as = suwayomi-server
+logfile = /var/log/dinit/suwayomi.log
 smooth-recovery = true
-logfile = /var/tmp/suwayomi-server.log
 depends-on = tailscaled

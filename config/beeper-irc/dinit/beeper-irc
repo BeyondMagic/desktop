@@ -1,7 +1,6 @@
 type = process
 command = /usr/local/bin/bbctl run --type irc sh-irc
-depends-on = beeper
-waits-for = beeper
-smooth-recovery = true
 restart = true
-logfile = $XDG_CACHE_HOME/beeper-irc.log
+logfile = $HOME/.local/state/dinit/beeper-irc.log
+smooth-recovery = true
+depends-on = beeper

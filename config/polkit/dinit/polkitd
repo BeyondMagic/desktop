@@ -1,3 +1,5 @@
 type = process
 command = /usr/lib/polkit-1/polkitd
 run-as = polkitd
+logfile = /var/log/dinit/polkitd.log
+smooth-recovery = true

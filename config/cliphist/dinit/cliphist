@@ -1,3 +1,4 @@
 type = process
 command = /usr/bin/wl-paste --watch cliphist store
+logfile = $HOME/.local/state/dinit/cliphist.log
 smooth-recovery = true

@@ -1,3 +1,4 @@
 type = process
 command = /usr/bin/keyd
+logfile = /var/log/dinit/keyd.log
 smooth-recovery = true

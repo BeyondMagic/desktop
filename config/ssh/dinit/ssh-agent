@@ -1,3 +1,4 @@
 type = process
 command = /usr/bin/ssh-agent -D -a /tmp/ssh-agent.socket
+logfile = $HOME/.local/state/dinit/ssh-agent.log
 smooth-recovery = true

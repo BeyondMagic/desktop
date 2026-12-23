@@ -1,5 +1,5 @@
 type = process
 command = /usr/bin/gnome-keyring-daemon --foreground --components=secrets,ssh,pkcs11
-depends-on = dbus
-waits-for = dbus
+logfile = $HOME/.local/state/dinit/gnome-keyring.log
 smooth-recovery = true
+depends-on = dbus

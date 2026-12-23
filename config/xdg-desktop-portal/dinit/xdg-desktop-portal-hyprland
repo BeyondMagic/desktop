@@ -1,5 +1,6 @@
 type = process
+command = /usr/lib/xdg-desktop-portal-hyprland
+logfile = $HOME/.local/state/dinit/xdg-desktop-portal-hyprland.log
+smooth-recovery = true
 depends-on = dbus
 waits-for = ags
-command = /usr/lib/xdg-desktop-portal-hyprland
-smooth-recovery = true

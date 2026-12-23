@@ -1,3 +1,4 @@
 type = process
 command = /usr/local/bin/chartdb-daemon
+logfile = $HOME/.local/state/dinit/chartdb.log
 smooth-recovery = true
