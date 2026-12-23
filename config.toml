@@ -1626,13 +1626,6 @@ config = "yay"
 
 [[packages]]
 method = "script"
-label = "hypr-minimize"
-codename = "./packages/hypr-minimize/index.nu"
-description = "Toggle sending/receiving an app from a special workspace (minimized) in Hyprland"
-depends_on = ["nushell"]
-
-[[packages]]
-method = "script"
 label = "advcpmv"
 codename = "./packages/advcpmv/index.nu"
 description = "cp and mv with progress bar."
