@@ -158,7 +158,7 @@ find = ["com.stremio.stremio"]
 replace = "movie-streaming"
 
 [[categories]]
-find = ["thunderbird", "org.gnome.Evolution", "SysTray-X"]
+find = ["email.hyperbox.Hyperbox", "org.gnome.Evolution", "SysTray-X"]
 replace = "email-manager"
 
 [[categories]]
