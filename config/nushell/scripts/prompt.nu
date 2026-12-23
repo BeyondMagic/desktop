@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 export-env {
 
 	let symbol = open ~/.config/nushell/symbols.txt

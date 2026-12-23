@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 export def main []: nothing -> any {
 	$env.LANG = 'en_GB.UTF-8' # Ensure consistent output format
 

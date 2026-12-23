@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 #
-# João Farias © BeyondMagic <beyondmagic@mail.ru> 2024
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024
 
 const TITLE = "AI Assistant (Mira)"
 const IP = '192.168.1.6'

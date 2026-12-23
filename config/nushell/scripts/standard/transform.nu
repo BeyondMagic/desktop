@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 # ...
 export def main [
 	transforms: list<closure> # Blocks to apply to each input item.

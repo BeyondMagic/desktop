@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 # `paru` is a command for Arch-linux based distributions.
 #export use ./external/paru.nu *
 export use ./external/yay.nu *

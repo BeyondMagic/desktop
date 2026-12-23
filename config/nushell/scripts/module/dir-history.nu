@@ -1,4 +1,4 @@
-# João Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
 
 export const DIR_HISTORY_MAX = 5000
 const DIR_HISTORY_STALE_AGE = 30day

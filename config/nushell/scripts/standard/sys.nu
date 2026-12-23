@@ -1,4 +1,4 @@
-# João V. Farias © BeyondMagic 2025-2026 <beyondmagic@mail.ru>
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2025-2026
 
 # A helper function to simulate command execution in dry-run mode.
 def dry-run []: list<string> -> nothing {

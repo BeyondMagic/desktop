@@ -1,4 +1,4 @@
-# João Farias © BeyondMagic 2024 <beyondmagic@mail.ru>
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024
 
 # Return a random item of the given list.
 export def item []: list<any> -> any {

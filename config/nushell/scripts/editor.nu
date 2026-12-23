@@ -1,6 +1,6 @@
 # Editor command for Neovim, with session management and fzf integration.
 #
-# João Farias © BeyondMagic <beyondmagic@mail.ru> 2024-2026
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024-2026
 
 const MAX_SESSIONS = 25
 

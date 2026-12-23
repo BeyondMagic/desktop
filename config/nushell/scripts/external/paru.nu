@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 # Just get the names themselves.
 def "nu-complete old-packages" []: string -> list<string> {
 	$in

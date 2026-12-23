@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 #
-# BeyondMagic © João Farias 2024 <beyondmagic@mail.ru>
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024
 
 # Return list of disks.
 def get_disks []: nothing -> list<string> {

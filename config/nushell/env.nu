@@ -1,6 +1,6 @@
 # Nushell Environment Config File
 #
-# João V. Farias © BeyondMagic 2023-2024 <beyondmagic@mail.ru>
+# João V. Farias © BeyondMagic 2023-2026 <beyondmagic@mail.ru>
 
 # If you want previously entered commands to have a different prompt from the usual one,
 # you can uncomment one or more of the following lines.

@@ -1,4 +1,4 @@
-# João Farias © BeyondMagic 2025 <beyondmagic@mail.ru>
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2025
 
 # Resolve issue by matching all input types into a list of any type.
 def standardize []: any -> any {

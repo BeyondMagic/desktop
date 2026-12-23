@@ -1,6 +1,6 @@
 #!/usr/bin/env -S nu --stdin
 #
-# João Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
 
 const LOCAL_FS_TYPES = [
 	ext4

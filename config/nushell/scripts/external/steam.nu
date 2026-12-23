@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 use ../fork.nu
 
 # Run Steam with appropriate environment variables set.

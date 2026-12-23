@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 #
-# BeyondMagic © João Farias 2024-2026 <beyondmagic@mail.ru>
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024-2026
 
 const default_database: list<string> = [
 	'~/storage/quotes/*'

@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024-2026
+
 # System loader.
 export use lovemii.nu
 

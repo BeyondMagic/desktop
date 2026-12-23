@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 # Count lines of code in a project.
 #
 # This script requires that `tokei` be installed and available!

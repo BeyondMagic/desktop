@@ -1,1 +1,0 @@
-/home/dream/aplicativos/nnn/misc/quitcd/quitcd.nu

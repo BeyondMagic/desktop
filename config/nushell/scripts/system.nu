@@ -1,6 +1,6 @@
 # System management commands for Nushell.
-# 
-# João Farias © 2025 BeyondMagic <beyondmagic@mail.ru>
+#
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2025
 
 use admin.nu
 

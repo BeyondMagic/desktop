@@ -1,4 +1,7 @@
 #!/usr/bin/env nu
+#
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 
 export def main [
     n: int,                      # Number of commits to alter

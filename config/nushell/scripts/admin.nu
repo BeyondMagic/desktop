@@ -1,7 +1,7 @@
 #!/usr/bin/env nu
 #
 # AN3223 © 2022
-# João Farias © 2022-2024 BeyondMagic <beyondmagic@mail.ru>
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024-2026
 
 # Run doas with the given arguments.
 export def doas [

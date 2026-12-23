@@ -1,4 +1,4 @@
-# João Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
 
 # Initialize the PWD hook as an empty list if it doesn't exist.
 $env.config.hooks.env_change.PWD = $env.config.hooks.env_change.PWD? | default []

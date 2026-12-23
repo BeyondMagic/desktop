@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 use ../fork.nu
 
 # Run browser (firefox-nightly) that can be enabled with VPN.

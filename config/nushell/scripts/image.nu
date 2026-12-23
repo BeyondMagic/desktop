@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024-2026
+
 #to_gif() {
 #
 #	palette="/tmp/palette.png"

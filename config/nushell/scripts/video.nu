@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 #
-# BeyondMagic © João Farias 2024 <beyondmagic@mail.ru>
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024-2026
 
 # Extract name from file.
 def extract-name []: string -> string {

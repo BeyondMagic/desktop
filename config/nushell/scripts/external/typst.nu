@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 # Install packages in system.
 export def fonts []: nothing -> list<string> {
 	main [

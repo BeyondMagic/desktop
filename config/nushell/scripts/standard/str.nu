@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2025-2026
+
 # Find and replace transformed text.
 export def transform [
 	find : string # What to replace.

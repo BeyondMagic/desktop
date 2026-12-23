@@ -1,4 +1,4 @@
-# BeyondMagic © João Farias 2024 <beyondmagic@mail.ru>
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024-2026
 
 # Copies the actual path for clipboard.
 export def cpdir [

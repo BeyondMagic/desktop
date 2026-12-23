@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2025
+
 # To get the filename of all binaries found in the environment variable PATH.
 def "nu-complete exec" []: string -> list<string> {
 	$env.PATH

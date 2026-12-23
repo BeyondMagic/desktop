@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 #
-# João Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
 
 # Format file with biome, using biome format command. Supported formats: json, yaml, toml).
 export def format [

@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 #
-# BeyondMagic © João Farias 2024-2026 <beyondmagic@mail.ru>
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2024-2026
 
 const default_playlist = 'https://www.youtube.com/playlist?list=PLb8ca249lfy8'
 const default_archive = '~/storage/music/youtube.log'

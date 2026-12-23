@@ -1,3 +1,5 @@
+# João V. Farias © BeyondMagic <beyondmagic@mail.ru> 2026
+
 # Package manager for Python packages.
 # See pip manual(1).
 #
