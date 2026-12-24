@@ -637,6 +637,7 @@ local state = {
     border = true,
     window_maximized = false,
     osd = mp.create_osd_overlay("ass-events"),
+    pill_osd = mp.create_osd_overlay("ass-events"),
     logo_osd = mp.create_osd_overlay("ass-events"),
     keeponpause_active = false,             -- keeponpause bottombar active state
     duration = nil,                         -- current file duration
@@ -695,7 +696,11 @@ local state = {
         space_hold_timer = nil,            -- delay timer for Space hold-2x
         curr_w = nil,                      -- smoothed pill width for dynamic digit morphing
         target_w = nil,                    -- target pill width
-        morph_last_time = 0,               -- dt tracker for smooth width morphing
+        curr_x = nil,                      -- smoothed playhead X for snappy seek glide
+        pre_seek_progress = nil,           -- pre-seek progress so enter glides smoothly from old handle pos
+        morph_last_time = 0,               -- dt tracker for smooth width & X morphing
+        pill_timer = nil,                  -- dedicated high-refresh periodic timer (killed when idle)
+        pill_interval = 1 / 120,           -- active pill timer interval in seconds
     },
 }
 
@@ -1101,6 +1106,8 @@ end
 
 local tick
 local trigger_seek_pill_seek
+local render_seek_pill_overlay
+local stop_pill_overlay
 
 -- Request that tick() is called (which typically re-renders the OSC).
 -- The tick is then either executed immediately, or rate-limited if it was
@@ -4077,6 +4084,83 @@ local function cancel_seek_pill_timer()
     end
 end
 
+local function get_pill_frame_interval()
+    local dfps = mp.get_property_number("display-fps")
+        or mp.get_property_number("estimated-display-fps")
+        or 60
+    if dfps <= 0 then dfps = 60 end
+    -- Slightly oversample (1.5x, min 120Hz, max 240Hz) so every Wayland VSync
+    -- deadline has a fresh interpolated frame without missed-frame judder
+    local target_hz = math.max(120, math.min(240, dfps * 1.5))
+    return 1 / target_hz
+end
+
+local function stop_pill_timer()
+    local sp = state.seek_pill
+    if sp.pill_timer then
+        sp.pill_timer:kill()
+        sp.pill_timer = nil
+    end
+end
+
+local function is_pill_anim_active(now)
+    local sp = state.seek_pill
+    if not user_opts.seek_pill then return false end
+    if sp.dismiss_start_time ~= nil then return true end
+    if not sp.active or not sp.mode then return false end
+    if sp.enter_start_time ~= nil or sp.bump_start_time ~= nil then return true end
+    if sp.mode == "speed" then return true end
+    if sp.curr_w ~= nil and sp.target_w ~= nil and math.abs(sp.target_w - sp.curr_w) >= 0.25 then
+        return true
+    end
+    if sp.curr_x ~= nil and sp.target_x ~= nil and math.abs(sp.target_x - sp.curr_x) >= 0.25 then
+        return true
+    end
+    -- Keep tracking live time-pos smoothly while playing so the pill glides at full refresh rate
+    if not state.pause then return true end
+    return false
+end
+
+local function start_pill_loop()
+    local sp = state.seek_pill
+    local interval = get_pill_frame_interval()
+    if sp.pill_timer then
+        if math.abs((sp.pill_interval or 0) - interval) > 0.0005 then
+            sp.pill_timer:kill()
+            sp.pill_timer = nil
+        else
+            return
+        end
+    end
+    sp.pill_interval = interval
+    sp.pill_timer = mp.add_periodic_timer(interval, function()
+        if render_seek_pill_overlay then
+            render_seek_pill_overlay()
+        end
+        if not is_pill_anim_active(mp.get_time()) then
+            stop_pill_timer()
+        end
+    end)
+end
+
+stop_pill_overlay = function()
+    local sp = state.seek_pill
+    stop_pill_timer()
+    cancel_seek_pill_timer()
+    sp.active = false
+    sp.mode = nil
+    sp.enter_start_time = nil
+    sp.bump_start_time = nil
+    sp.dismiss_start_time = nil
+    sp.seek_delta = 0
+    sp.curr_w = nil
+    sp.target_w = nil
+    sp.curr_x = nil
+    sp.target_x = nil
+    sp.pre_seek_progress = nil
+    render_wipe(state.pill_osd)
+end
+
 local function dismiss_seek_pill()
     local sp = state.seek_pill
     cancel_seek_pill_timer()
@@ -4085,7 +4169,8 @@ local function dismiss_seek_pill()
     sp.enter_start_time = nil
     sp.bump_start_time = nil
     sp.dismiss_start_time = mp.get_time()
-    request_tick()
+    render_seek_pill_overlay()
+    start_pill_loop()
 end
 
 local function schedule_seek_pill_dismiss(delay_ms)
@@ -4106,6 +4191,7 @@ local function show_seek_pill(mode, text, icon_side, should_bump, auto_dismiss_m
     local now = mp.get_time()
     local sp = state.seek_pill
     local was_visible = sp.active
+    local was_shown = is_seek_pill_visible()
 
     sp.mode = mode
     sp.text = text
@@ -4126,7 +4212,13 @@ local function show_seek_pill(mode, text, icon_side, should_bump, auto_dismiss_m
         cancel_seek_pill_timer()
     end
 
-    request_tick()
+    -- Hide ModernZ's circle handle once when transitioning from hidden -> visible
+    if not was_shown and state.osc_visible then
+        request_tick()
+    end
+
+    render_seek_pill_overlay()
+    start_pill_loop()
 end
 
 local function show_seek_pill_delta(delta_seconds)
@@ -4148,7 +4240,6 @@ local function show_seek_pill_delta(delta_seconds)
         text = "0s"
     end
 
-    state.seek_anim.click_start_time = mp.get_time()
     -- Compact seek pill without chevrons (replaces seek handle in place)
     show_seek_pill("seek", text, nil, was_seeking, user_opts.seek_pill_accum_window)
 end
@@ -4163,6 +4254,9 @@ trigger_seek_pill_seek = function(step_seconds, seek_mode)
     local now = mp.get_time()
     local dur = state.duration or mp.get_property_number("duration") or 0
     local cur = sp.last_seek_target or mp.get_property_number("time-pos") or sp.last_playback_time or 0
+    if not is_seek_pill_visible() and dur > 0 then
+        sp.pre_seek_progress = limit_range(0, 1, cur / dur)
+    end
     local target = cur + step_seconds
     if dur > 0 then
         target = limit_range(0, dur, target)
@@ -4255,6 +4349,13 @@ local function get_seek_pill_progress()
         return limit_range(0, 1, sp.last_seek_target / dur)
     end
     if state.eof_reached then return 1 end
+    -- Prefer high-precision audio-clock interpolated time-pos over coarse percent-pos
+    if dur > 0 then
+        local tpos = mp.get_property_number("time-pos")
+        if tpos ~= nil then
+            return limit_range(0, 1, tpos / dur)
+        end
+    end
     local pct = mp.get_property_number("percent-pos")
     if pct then
         return limit_range(0, 1, pct / 100)
@@ -4280,11 +4381,23 @@ local function draw_chevron_tri(ass, x0, x1, cy, half_h, color_hex, opacity)
     ass:draw_stop()
 end
 
-local function render_seek_pill(master_ass)
+render_seek_pill_overlay = function()
     local sp = state.seek_pill
-    if not user_opts.seek_pill or state.idle_active or state.is_image then return end
-    if not sp.active and sp.dismiss_start_time == nil then return end
-    if not sp.mode then return end
+    if not user_opts.seek_pill or state.idle_active or state.is_image then
+        if state.pill_osd.data ~= "" then render_wipe(state.pill_osd) end
+        stop_pill_timer()
+        return
+    end
+    if not sp.active and sp.dismiss_start_time == nil then
+        if state.pill_osd.data ~= "" then render_wipe(state.pill_osd) end
+        stop_pill_timer()
+        return
+    end
+    if not sp.mode then
+        if state.pill_osd.data ~= "" then render_wipe(state.pill_osd) end
+        stop_pill_timer()
+        return
+    end
 
     local playresy = osc_param.playresy or 0
     local playresx = (osc_param.playresx and osc_param.playresx > 0) and osc_param.playresx or (playresy * (osc_param.display_aspect or 0))
@@ -4306,6 +4419,15 @@ local function render_seek_pill(master_ass)
             sp.seek_delta = 0
             sp.curr_w = nil
             sp.target_w = nil
+            sp.curr_x = nil
+            sp.target_x = nil
+            sp.pre_seek_progress = nil
+            render_wipe(state.pill_osd)
+            stop_pill_timer()
+            -- Restore ModernZ's circle handle cleanly on the exact frame the pill finishes
+            if state.osc_visible then
+                request_tick()
+            end
             return
         end
         -- Fade text out first while pill smoothly morphs back into the circle handle
@@ -4342,7 +4464,10 @@ local function render_seek_pill(master_ass)
 
     -- When OSC is visible, keep the pill opaque as it morphs back into the handle so handoff is seamless
     local pill_opacity = state.osc_visible and 1.0 or hud_opacity
-    if pill_opacity <= 0.01 then return end
+    if pill_opacity <= 0.01 then
+        render_wipe(state.pill_osd)
+        return
+    end
 
     local progress = get_seek_pill_progress()
     local pill_color_opt = (user_opts.seek_pill_color and user_opts.seek_pill_color ~= "")
@@ -4369,62 +4494,95 @@ local function render_seek_pill(master_ass)
     end
 
     local track_w = math.max(1, track_x2 - track_x1)
-    local playhead_x = track_x1 + base_handle_r + progress * math.max(0, track_w - 2 * base_handle_r)
+    local usable_w = math.max(0, track_w - 2 * base_handle_r)
+    local target_x = track_x1 + base_handle_r + progress * usable_w
 
-    -- Clean playback (OSC hidden): draw slim seekbar at ModernZ's exact seekbar Y (pill replaces the dot)
+    -- Frame-rate-independent dt for smooth X glide and width morphing
+    local raw_dt = sp.morph_last_time > 0 and (now - sp.morph_last_time) or 0
+    local dt = (raw_dt > 0.1) and (sp.pill_interval or (1 / 120)) or limit_range(0, 0.05, raw_dt)
+    sp.morph_last_time = now
+
+    sp.target_x = target_x
+    if sp.curr_x == nil then
+        if sp.pre_seek_progress ~= nil then
+            sp.curr_x = track_x1 + base_handle_r + sp.pre_seek_progress * usable_w
+            sp.pre_seek_progress = nil
+        else
+            sp.curr_x = target_x
+        end
+    end
+    if dt > 0 then
+        local x_factor = 1 - math.exp(-26 * dt)
+        sp.curr_x = sp.curr_x + (target_x - sp.curr_x) * x_factor
+        if math.abs(target_x - sp.curr_x) < 0.25 then
+            sp.curr_x = target_x
+        end
+    end
+    local playhead_x = sp.curr_x
+
+    local ass = assdraw.ass_new()
+
+    -- Clean playback (OSC hidden): draw zero-blur slim seekbar at ModernZ's exact seekbar Y
     if not state.osc_visible and user_opts.seek_pill_slim_hud and hud_opacity > 0.01 then
         local track_h = (seekbar_height_style and seekbar_height_style.height) or 4
         local track_r = user_opts.slider_rounded_corners and ((seekbar_height_style and seekbar_height_style.radius) or (track_h / 2)) or 0
         local bar_x1 = track_x1
         local bar_w = track_w
 
-        -- Subtle bottom scrim behind slim seekbar & pill
+        -- Ultra-fast 6-band zero-blur bottom gradient scrim (<0.05ms vs slow libass CPU blur28)
         local scrim_top = math.max(0, track_cy - 54)
-        master_ass:new_event()
-        master_ass:append("{\\rDefault\\bord0\\shad0\\blur28\\1c&H000000&\\1a" .. alpha_to_ass_hex(0.52 * hud_opacity) .. "}")
-        master_ass:pos(0, scrim_top)
-        master_ass:an(7)
-        master_ass:draw_start()
-        master_ass:rect_cw(-30, 14, playresx + 30, (playresy - scrim_top) + 30)
-        master_ass:draw_stop()
+        local scrim_h = (playresy - scrim_top) + 2
+        local band_alphas = { 0.04, 0.09, 0.15, 0.23, 0.34, 0.46 }
+        local band_h = scrim_h / #band_alphas
+        for i, ba in ipairs(band_alphas) do
+            local y0 = scrim_top + (i - 1) * band_h
+            local y1 = (i == #band_alphas) and (playresy + 2) or (y0 + band_h + 0.5)
+            ass:new_event()
+            ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H000000&\\1a" .. alpha_to_ass_hex(ba * hud_opacity) .. "}")
+            ass:pos(0, y0)
+            ass:an(7)
+            ass:draw_start()
+            ass:rect_cw(0, 0, playresx, y1 - y0)
+            ass:draw_stop()
+        end
 
         -- Track background (matching ModernZ's seekbarbg_color)
-        master_ass:new_event()
-        master_ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. osc_color_convert(user_opts.seekbarbg_color) .. "&\\1a" .. alpha_to_ass_hex(0.55 * hud_opacity) .. "}")
-        master_ass:pos(bar_x1, track_cy - track_h / 2)
-        master_ass:an(7)
-        master_ass:draw_start()
-        master_ass:round_rect_cw(0, 0, bar_w, track_h, track_r)
-        master_ass:draw_stop()
+        ass:new_event()
+        ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. osc_color_convert(user_opts.seekbarbg_color) .. "&\\1a" .. alpha_to_ass_hex(0.55 * hud_opacity) .. "}")
+        ass:pos(bar_x1, track_cy - track_h / 2)
+        ass:an(7)
+        ass:draw_start()
+        ass:round_rect_cw(0, 0, bar_w, track_h, track_r)
+        ass:draw_stop()
 
         -- Buffered cache ranges
         local ranges = build_cache_seek_ranges()
         if ranges then
-            master_ass:new_event()
-            master_ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. osc_color_convert(user_opts.seekbar_cache_color) .. "&\\1a" .. alpha_to_ass_hex(0.65 * hud_opacity) .. "}")
-            master_ass:pos(bar_x1, track_cy - track_h / 2)
-            master_ass:an(7)
-            master_ass:draw_start()
+            ass:new_event()
+            ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. osc_color_convert(user_opts.seekbar_cache_color) .. "&\\1a" .. alpha_to_ass_hex(0.65 * hud_opacity) .. "}")
+            ass:pos(bar_x1, track_cy - track_h / 2)
+            ass:an(7)
+            ass:draw_start()
             for _, range in ipairs(ranges) do
                 local rx1 = limit_range(0, bar_w, (range["start"] / 100) * bar_w)
                 local rx2 = limit_range(0, bar_w, (range["end"] / 100) * bar_w)
                 if rx2 > rx1 + 0.5 then
-                    master_ass:round_rect_cw(rx1, 0, rx2, track_h, track_r)
+                    ass:round_rect_cw(rx1, 0, rx2, track_h, track_r)
                 end
             end
-            master_ass:draw_stop()
+            ass:draw_stop()
         end
 
         -- Played progress bar in theme accent color (spans track_x1 -> playhead_x, below pill in Z-order)
         local played_w = limit_range(0, bar_w, playhead_x - bar_x1)
         if played_w > 0.5 then
-            master_ass:new_event()
-            master_ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. pill_bg_hex .. "&\\1a" .. alpha_to_ass_hex(hud_opacity) .. "}")
-            master_ass:pos(bar_x1, track_cy - track_h / 2)
-            master_ass:an(7)
-            master_ass:draw_start()
-            master_ass:round_rect_cw(0, 0, played_w, track_h, track_r)
-            master_ass:draw_stop()
+            ass:new_event()
+            ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. pill_bg_hex .. "&\\1a" .. alpha_to_ass_hex(hud_opacity) .. "}")
+            ass:pos(bar_x1, track_cy - track_h / 2)
+            ass:an(7)
+            ass:draw_start()
+            ass:round_rect_cw(0, 0, played_w, track_h, track_r)
+            ass:draw_stop()
         end
     end
 
@@ -4446,18 +4604,13 @@ local function render_seek_pill(master_ass)
     sp.target_w = target_w
     if sp.curr_w == nil then
         sp.curr_w = target_w
-    else
-        local raw_dt = sp.morph_last_time > 0 and (now - sp.morph_last_time) or 0
-        local dt = (raw_dt > 0.1) and tick_delay or limit_range(0, 0.05, raw_dt)
-        if dt > 0 then
-            local factor = 1 - math.exp(-18 * dt)
-            sp.curr_w = sp.curr_w + (target_w - sp.curr_w) * factor
-            if math.abs(target_w - sp.curr_w) < 0.35 then
-                sp.curr_w = target_w
-            end
+    elseif dt > 0 then
+        local factor = 1 - math.exp(-18 * dt)
+        sp.curr_w = sp.curr_w + (target_w - sp.curr_w) * factor
+        if math.abs(target_w - sp.curr_w) < 0.25 then
+            sp.curr_w = target_w
         end
     end
-    sp.morph_last_time = now
 
     -- Morph geometry directly from the circular seek handle (circle_d x circle_d) to (curr_w x pill_h)
     local circle_d = math.max(10, base_handle_r * 2)
@@ -4476,28 +4629,38 @@ local function render_seek_pill(master_ass)
     end
     local cy = track_cy
 
-    -- Soft dark drop shadow (scales with morph_t so normal handle stays crisp)
+    -- Crisp zero-blur dual-layer drop shadow (zero CPU Gaussian blur cache misses)
     local shadow_strength = limit_range(0, 1, morph_t) * pill_opacity
     if shadow_strength > 0.02 then
-        master_ass:new_event()
-        master_ass:append("{\\rDefault\\bord0\\shad0\\blur6\\1c&H000000&\\1a" .. alpha_to_ass_hex(0.42 * shadow_strength) .. "}")
-        master_ass:pos(cx - sw / 2, cy - sh / 2 + 1.8)
-        master_ass:an(7)
-        master_ass:draw_start()
-        master_ass:round_rect_cw(0, 0, sw, sh, sr)
-        master_ass:draw_stop()
+        local sh2_w, sh2_h = sw + 3.0, sh + 3.0
+        ass:new_event()
+        ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H000000&\\1a" .. alpha_to_ass_hex(0.11 * shadow_strength) .. "}")
+        ass:pos(cx - sh2_w / 2, cy - sh2_h / 2 + 2.2)
+        ass:an(7)
+        ass:draw_start()
+        ass:round_rect_cw(0, 0, sh2_w, sh2_h, math.min(sh2_w, sh2_h) / 2)
+        ass:draw_stop()
+
+        local sh1_w, sh1_h = sw + 1.2, sh + 1.2
+        ass:new_event()
+        ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H000000&\\1a" .. alpha_to_ass_hex(0.20 * shadow_strength) .. "}")
+        ass:pos(cx - sh1_w / 2, cy - sh1_h / 2 + 1.2)
+        ass:an(7)
+        ass:draw_start()
+        ass:round_rect_cw(0, 0, sh1_w, sh1_h, math.min(sh1_w, sh1_h) / 2)
+        ass:draw_stop()
     end
 
     -- Solid theme-colored morphed handle / pill capsule centered on the bar
-    master_ass:new_event()
-    master_ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. pill_bg_hex .. "&\\1a" .. alpha_to_ass_hex(pill_opacity) .. "}")
-    master_ass:pos(cx - sw / 2, cy - sh / 2)
-    master_ass:an(7)
-    master_ass:draw_start()
-    master_ass:round_rect_cw(0, 0, sw, sh, sr)
-    master_ass:draw_stop()
+    ass:new_event()
+    ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. pill_bg_hex .. "&\\1a" .. alpha_to_ass_hex(pill_opacity) .. "}")
+    ass:pos(cx - sw / 2, cy - sh / 2)
+    ass:an(7)
+    ass:draw_start()
+    ass:round_rect_cw(0, 0, sw, sh, sr)
+    ass:draw_stop()
 
-    -- Render bold text & optional speed chevrons centered at (cx, cy) while visible
+    -- Render bold text & optional speed chevrons centered at (cx, cy) with sub-pixel scale
     local final_content_op = content_opacity * pill_opacity
     if final_content_op > 0.02 then
         local content_scale = limit_range(0.55, 1.15, (0.72 + 0.28 * morph_t) * bump_scale)
@@ -4518,14 +4681,14 @@ local function render_seek_pill(master_ass)
             text_cx = cx
         end
 
-        local fsc = math.floor(content_scale * 100 + 0.5)
-        master_ass:new_event()
-        master_ass:append("{\\rDefault\\an5\\b1\\bord0\\shad0\\blur0\\fn" .. user_opts.font
+        local fsc = string.format("%.2f", content_scale * 100)
+        ass:new_event()
+        ass:append("{\\rDefault\\an5\\b1\\bord0\\shad0\\blur0\\fn" .. user_opts.font
             .. "\\fs" .. fs
             .. "\\fscx" .. fsc .. "\\fscy" .. fsc
             .. "\\1c&H" .. pill_fg_hex .. "&\\1a" .. alpha_to_ass_hex(final_content_op) .. "}")
-        master_ass:pos(text_cx, cy)
-        master_ass:append(label)
+        ass:pos(text_cx, cy)
+        ass:append(label)
 
         -- Double-triangle chevrons (▶▶ / ◀◀) for speed mode with staggered 640ms pulse
         if has_icon then
@@ -4546,23 +4709,24 @@ local function render_seek_pill(master_ass)
                 local x1_b = icon_x1 + tri_w
                 local x2_a = x1_b + tri_gap
                 local x2_b = x2_a + tri_w
-                draw_chevron_tri(master_ass, x1_a, x1_b, cy, tri_half_h, pill_fg_hex, op1)
-                draw_chevron_tri(master_ass, x2_a, x2_b, cy, tri_half_h, pill_fg_hex, op2)
+                draw_chevron_tri(ass, x1_a, x1_b, cy, tri_half_h, pill_fg_hex, op1)
+                draw_chevron_tri(ass, x2_a, x2_b, cy, tri_half_h, pill_fg_hex, op2)
             else
                 local x1_tip = icon_x1
                 local x1_base = icon_x1 + tri_w
                 local x2_tip = x1_base + tri_gap
                 local x2_base = x2_tip + tri_w
-                draw_chevron_tri(master_ass, x1_base, x1_tip, cy, tri_half_h, pill_fg_hex, op2)
-                draw_chevron_tri(master_ass, x2_base, x2_tip, cy, tri_half_h, pill_fg_hex, op1)
+                draw_chevron_tri(ass, x1_base, x1_tip, cy, tri_half_h, pill_fg_hex, op2)
+                draw_chevron_tri(ass, x2_base, x2_tip, cy, tri_half_h, pill_fg_hex, op1)
             end
         end
     end
+
+    set_osd(state.pill_osd, playresx, playresy, ass.text, 1005)
 end
 
 local function is_seek_anim_running(now)
     local sa = state.seek_anim
-    local sp = state.seek_pill
 
     -- Clear completed one-shot click pulses so idle throttling resumes immediately
     if sa.click_start_time and (now - sa.click_start_time) >= sa.click_duration then
@@ -4585,19 +4749,6 @@ local function is_seek_anim_running(now)
             or sa.click_start_time ~= nil
             or sa.jump_back_click_time ~= nil
             or sa.jump_fwd_click_time ~= nil
-        then
-            return true
-        end
-    end
-
-    if user_opts.seek_pill then
-        local width_morphing = sp.active and sp.curr_w ~= nil and sp.target_w ~= nil
-            and math.abs(sp.target_w - sp.curr_w) >= 0.35
-        if sp.enter_start_time ~= nil
-            or sp.bump_start_time ~= nil
-            or sp.dismiss_start_time ~= nil
-            or width_morphing
-            or (sp.active and sp.mode == "speed")
         then
             return true
         end
@@ -4755,16 +4906,21 @@ local function render()
         render_persistent_progress(ass)
     end
 
-    if user_opts.seek_pill then
-        render_seek_pill(ass)
-    end
-
     -- submit
     set_osd(state.osd, osc_param.playresy * osc_param.display_aspect, osc_param.playresy, ass.text, 1000)
+
+    -- Keep dedicated pill_osd synchronized if OSC visibility or layout geometry changed
+    if is_seek_pill_visible() then
+        render_seek_pill_overlay()
+    end
 end
 
 -- called by mpv on every frame
 tick = function()
+    -- Stamp frame start BEFORE render() so request_tick() compensates for render time
+    local tick_start = mp.get_time()
+    state.tick_last_time = tick_start
+
     if state.marginsREQ == true then
         update_margins()
         state.marginsREQ = false
@@ -4813,6 +4969,7 @@ tick = function()
             render()
         else
             render_wipe(state.osd)
+            stop_pill_overlay()
             if state.showhide_enabled then
                 mp.disable_key_bindings("showhide")
                 mp.disable_key_bindings("showhide_wc")
@@ -4826,15 +4983,16 @@ tick = function()
         -- Flush OSD
         render_wipe(state.osd)
         render_wipe(state.logo_osd)
+        stop_pill_overlay()
     end
 
-    state.tick_last_time = mp.get_time()
+    local now = mp.get_time()
 
     local function tick_animation(anitype_key, anistart_key, animation_key, allow_idle)
         if state[anitype_key] ~= nil then
             if (allow_idle or not state.idle_active) and
                (not state[anistart_key] or
-                mp.get_time() < 1 + state[anistart_key] + user_opts.fadeduration / 1000)
+                now < 1 + state[anistart_key] + user_opts.fadeduration / 1000)
             then
                 request_tick()
             else
@@ -4844,22 +5002,29 @@ tick = function()
     end
     tick_animation("anitype",    "anistart",    "animation")
     tick_animation("wc_anitype", "wc_anistart", "wc_animation", window_controls_enabled())
-    if not state.idle_active and is_seek_anim_running(state.tick_last_time) then
+    if not state.idle_active and is_seek_anim_running(now) then
         request_tick()
     end
 end
 
 local function set_tick_delay(_, display_fps)
-    -- may be nil if unavailable or 0 fps is reported
-    if not display_fps or not user_opts.tick_delay_follow_display_fps then
+    local fps = (display_fps and display_fps > 0) and display_fps
+        or mp.get_property_number("display-fps")
+        or mp.get_property_number("estimated-display-fps")
+    if not fps or fps <= 0 or not user_opts.tick_delay_follow_display_fps then
         tick_delay = user_opts.tick_delay
-        return
+    else
+        tick_delay = 1 / fps
     end
-    tick_delay = 1 / display_fps
+    -- Retune active pill timer if monitor refresh rate changed (e.g. moving between displays)
+    if state.seek_pill.pill_timer then
+        start_pill_loop()
+    end
 end
 
 mp.register_event("shutdown", function()
     stop_speed_hold()
+    stop_pill_overlay()
     reset_margins()
     mp.del_property("user-data/osc")
 end)
@@ -4877,10 +5042,7 @@ mp.register_event("file-loaded", function()
 end)
 mp.register_event("end-file", function()
     stop_speed_hold()
-    cancel_seek_pill_timer()
-    state.seek_pill.active = false
-    state.seek_pill.mode = nil
-    state.seek_pill.dismiss_start_time = nil
+    stop_pill_overlay()
     state.seek_pill.last_seek_target = nil
     state.seek_pill.last_playback_time = nil
 end)
@@ -4946,6 +5108,10 @@ mp.register_event("playback-restart", function()
     if cur ~= nil then
         sp.last_playback_time = cur
     end
+    if is_seek_pill_visible() then
+        render_seek_pill_overlay()
+        start_pill_loop()
+    end
     request_tick()
 end)
 mp.observe_property("seeking", "native", function(_, seeking)
@@ -4975,6 +5141,7 @@ mp.observe_property("user-data/mpv/console/open", "bool", function(_, val)
     end
 end)
 mp.observe_property("display-fps", "number", set_tick_delay)
+mp.observe_property("estimated-display-fps", "number", set_tick_delay)
 observe_cached("demuxer-cache-state", request_tick)
 mp.observe_property("vo-configured", "bool", request_tick)
 mp.observe_property("playback-time", "number", function(_, val)
@@ -5154,6 +5321,9 @@ end
 
 mp.observe_property("pause", "bool", function(_, enabled)
     state.pause = (enabled == true)
+    if not state.pause and is_seek_pill_visible() then
+        start_pill_loop()
+    end
     request_tick()
     if user_opts.showonpause and user_opts.visibility ~= "never" then
         state.enabled = enabled
