@@ -19,11 +19,11 @@ local function is_url(s)
     return s and string.match(s, "^[%w]+://") ~= nil
 end
 
--- ensures mpv enters idle mode instead of quitting so our retry can run
-mp.set_property("idle", "yes")
-
 mp.register_event("start-file", function()
     local path = mp.get_property("path")
+    if is_url(path) then
+        mp.set_property("idle", "yes")
+    end
     if path ~= saved_path then
         saved_path = path
         retry_count = 0

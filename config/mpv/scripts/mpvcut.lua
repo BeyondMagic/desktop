@@ -126,18 +126,13 @@ local function copy_to_clipboard(filepath)
 end
 
 
--- ffmpeg exits 1 when invoked with no args (prints usage) — any other exit means it is broken or missing
-local result = mp.command_native({ name = "subprocess", args = { "ffmpeg" }, playback_only = false, capture_stdout = true, capture_stderr = true })
-if result.status ~= 1 then
-    mp.osd_message("FFmpeg failed to run")
-end
-
 local full_path = mp.command_native({ "expand-path", options.save_directory })
 local full_path_save = ""
 local web_ext = ".mkv"
 
 local average_bitrate = -1
 local avg_count = 0
+local bitrate_timer
 
 local function get_bitrate()
     local video_bitrate = mp.get_property_number("video-bitrate")
@@ -241,10 +236,12 @@ local function init()
     -- Reset average bitrate
     average_bitrate = -1
     avg_count = 0
+    if bitrate_timer then bitrate_timer:kill() end
 end
 
 mp.register_event("file-loaded", init)
-mp.add_periodic_timer(2, get_bitrate)
+bitrate_timer = mp.add_periodic_timer(2, get_bitrate)
+bitrate_timer:kill()
 
 local function to_hms(seconds)
     local ms = math.floor((seconds - math.floor(seconds)) * 1000)
@@ -635,6 +632,7 @@ ACTIONS.COMPRESS = function(d)
     mp.msg.info("Theoretical bitrate: " .. target_bitrate)
 
     local max_bitrate = target_bitrate
+    if average_bitrate == -1 then get_bitrate() end
     local video_bitrate = average_bitrate
     if video_bitrate and video_bitrate ~= -1 then -- the average bitrate system is to stop small cuts from becoming too big
         max_bitrate = video_bitrate
@@ -851,9 +849,12 @@ local function put_time()
     local time = mp.get_property_number("time-pos")
     if not START_TIME then
         START_TIME = time
+        get_bitrate()
+        bitrate_timer:resume()
         text_overlay_on()
         return
     end
+    bitrate_timer:kill()
     if time > START_TIME then
         print(string.format("%s to %s", ACTION, seconds_to_hms(time)))
         cut(START_TIME, time)
@@ -866,6 +867,7 @@ end
 
 local function cancel_cut()
     START_TIME = nil
+    bitrate_timer:kill()
     print("Cleared selection")
 end
 

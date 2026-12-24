@@ -102,12 +102,6 @@ local function copy_to_clipboard(filepath)
     end)
 end
 
--- ffmpeg exits 1 when invoked with no args (prints usage) — any other exit means it is broken or missing
-local ffmpeg_check = mp.command_native({ name = "subprocess", args = { "ffmpeg" }, playback_only = false, capture_stdout = true, capture_stderr = true })
-if ffmpeg_check.status ~= 1 then
-    mp.osd_message("FFmpeg failed to run")
-end
-
 -- Crop UI state
 local crop_active = false
 local selection_v = nil -- {x0,y0,x1,y1} in source video pixel coords

@@ -31,6 +31,8 @@ local options = {
 if not options.english_font then options.english_font = mp.get_property_native('osd-font') end
 
 local checked = false
+local video_checked = false
+local file_is_video = false
 local current_lang = nil
 
 local function contains_japanese(text)
@@ -71,10 +73,16 @@ end
 local function check_subtitles(_, subtext)
     if checked or not subtext then return end
 
-    if options.video_only and not is_video() then
-        print("Not a video, stopping detection")
-        checked = true
-        return
+    if options.video_only then
+        if not video_checked then
+            file_is_video = is_video()
+            video_checked = true
+        end
+        if not file_is_video then
+            print("Not a video, stopping detection")
+            checked = true
+            return
+        end
     end
 
     if #subtext < 1 then return end
@@ -91,9 +99,17 @@ local function check_subtitles(_, subtext)
             print("Switched to " .. options.english_font .. " (English)")
         end
     end
+    checked = true
 end
 
 mp.register_event("file-loaded", function()
+    checked = false
+    video_checked = false
+    file_is_video = false
+    current_lang = nil
+end)
+
+mp.observe_property("sid", "native", function()
     checked = false
 end)
 

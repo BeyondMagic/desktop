@@ -367,7 +367,7 @@ local function check_downloaded_subs()
     if options.cache_loading then
         -- check if already downloaded lyrics exist and were loaded
         local current_sub_path = mp.get_property("current-tracks/sub/external-filename")
-        mp.set_property("sub-file-paths", mp.command_native({"expand-path", options.lyrics_store}))
+        mp.commandv("change-list", "sub-file-paths", "append", mp.command_native({"expand-path", options.lyrics_store}))
         mp.command(current_sub_path and "sub-reload" or "rescan-external-files")
         subtitle_count = get_subtitle_count()
     end
@@ -400,4 +400,6 @@ mp.add_key_binding("alt+o", "offset-sub", function()
     mp.osd_message("Subtitles updated")
 end)
 
-check_downloaded_subs()
+if options.run_automatically or options.cache_loading then
+    mp.register_event("file-loaded", check_downloaded_subs)
+end
