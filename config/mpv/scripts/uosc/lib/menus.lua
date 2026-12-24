@@ -873,15 +873,21 @@ function create_track_loader_menu_opener(opts)
 	end
 end
 
+local last_subtitle_downloader_open = 0
+
 function open_subtitle_downloader()
 	local menu_type = 'download-subtitles'
 	---@type Menu
 	local menu
 
 	if Menu:is_open(menu_type) then
-		Menu:close()
+		-- Guard against Wayland/IME delivering a duplicate key event right after opening
+		if (mp.get_time() - last_subtitle_downloader_open) > 0.4 then
+			Menu:close()
+		end
 		return
 	end
+	last_subtitle_downloader_open = mp.get_time()
 
 	local search_suggestion, file_path, destination_directory = '', nil, nil
 	local credentials = {'--api-key', config.open_subtitles_api_key, '--agent', config.open_subtitles_agent}
