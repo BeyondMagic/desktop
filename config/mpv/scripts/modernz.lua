@@ -567,7 +567,7 @@ local function set_osc_styles()
         title = "{\\bord1\\1c&H" .. osc_color_convert(user_opts.title_color) .. "&\\3c&H0&\\fs".. user_opts.title_font_size .."\\q2\\fn" .. user_opts.font .. "}",
         chapter_title = "{\\bord1\\1c&H" .. osc_color_convert(user_opts.chapter_title_color) .. "&\\3c&H0&\\fs" .. user_opts.chapter_title_font_size .. "\\q2\\fn" .. user_opts.font .. "}",
         seekbar_bg = "{\\1c&H" .. osc_color_convert(user_opts.seekbarbg_color) .. "&}",
-        seekbar_fg = "{\\blur1\\bord1\\1c&H" .. osc_color_convert(user_opts.seekbarfg_color) .. "&}",
+        seekbar_fg = "{\\blur0\\bord0\\1c&H" .. osc_color_convert(user_opts.seekbarfg_color) .. "&}",
         thumbnail = "{\\bord" .. user_opts.thumbnail_box_outline_size .. "\\1c&H" .. osc_color_convert(user_opts.thumbnail_box_color) .. "&\\3c&H" .. osc_color_convert(user_opts.thumbnail_box_outline) .. "&}",
         time = "{\\bord1\\1c&H" .. osc_color_convert(user_opts.time_color) .. "&\\3c&H0&\\fs" .. user_opts.time_font_size .. "\\fn" .. user_opts.font .. "}",
         cache = "{\\bord1\\1c&H" .. osc_color_convert(user_opts.cache_info_color) .. "&\\3c&H0&\\fs" .. user_opts.cache_info_font_size .. "\\fn" .. user_opts.font .. "}",
@@ -575,7 +575,7 @@ local function set_osc_styles()
         tooltip_box = "{\\1c&H" .. osc_color_convert(user_opts.osc_color) .. "&}",
         speed = "{\\bord1\\1c&H" .. osc_color_convert(user_opts.side_buttons_color) .. "&\\3c&H0&\\fs" .. user_opts.speed_font_size .. "\\fn" .. user_opts.font .. "}",
         volumebar_bg = "{\\1c&H999999&}",
-        volumebar_fg = "{\\blur1\\bord1\\1c&H" .. osc_color_convert(user_opts.side_buttons_color) .. "&}",
+        volumebar_fg = "{\\blur0\\bord0\\1c&H" .. osc_color_convert(user_opts.side_buttons_color) .. "&}",
         control_1 = "{\\1c&H" .. osc_color_convert(user_opts.playpause_color) .. "&\\fs" .. playpause_size .. "\\fn" .. icons.iconfont .. "}",
         control_2 = "{\\1c&H" .. osc_color_convert(user_opts.middle_buttons_color) .. "&\\fs" .. midbuttons_size .. "\\fn" .. icons.iconfont .. "}",
         control_3 = "{\\1c&H" .. osc_color_convert(user_opts.side_buttons_color) .. "&\\fs" .. sidebuttons_size .. "\\fn" .. icons.iconfont .. "}",
@@ -637,6 +637,14 @@ local state = {
     border = true,
     window_maximized = false,
     osd = mp.create_osd_overlay("ass-events"),
+    bg_osd = mp.create_osd_overlay("ass-events"),
+    bg_cache_key = nil,
+    osc_bg_geo = nil,
+    wc_bg_geo = nil,
+    seeking = false,
+    showhide_areas_dirty = true,
+    input_area_cleared = false,
+    scrim_osd = mp.create_osd_overlay("ass-events"),
     pill_osd = mp.create_osd_overlay("ass-events"),
     logo_osd = mp.create_osd_overlay("ass-events"),
     keeponpause_active = false,             -- keeponpause bottombar active state
@@ -1142,10 +1150,116 @@ local function request_init_resize()
     state.tick_timer:resume()
 end
 
+local function is_osc_rendering_needed()
+    return state.osc_visible
+        or state.wc_visible
+        or state.anitype ~= nil
+        or state.wc_anitype ~= nil
+        or user_opts.persistent_progress
+        or state.persistent_progress_toggle
+        or state.initREQ
+        or state.idle_active
+end
+
+local function request_tick_if_visible()
+    if is_osc_rendering_needed() then
+        request_tick()
+    end
+end
+
 local function render_wipe(osd)
+    if not osd.data or osd.data == "" then return end
     msg.trace("render_wipe()")
     osd.data = "" -- allows set_osd to immediately update on enable
     osd:remove()
+end
+
+local function wipe_bg_osd()
+    render_wipe(state.bg_osd)
+    state.bg_cache_key = nil
+end
+
+local function alpha_to_ass_hex(opacity)
+    local a = math.floor(limit_range(0, 255, (1 - limit_range(0, 1, opacity)) * 255) + 0.5)
+    return string.format("&H%02X&", a)
+end
+
+local function render_bg_overlay(osc_vis, wc_vis)
+    local osc_op = osc_vis and (1 - (state.animation or 0) / 255) or 0
+    local wc_op = wc_vis and (1 - (state.wc_animation or 0) / 255) or 0
+    local draw_bottom = osc_op > 0.005 and user_opts.osc_fade_strength > 0 and state.osc_bg_geo ~= nil
+    local draw_top = wc_op > 0.005 and user_opts.window_fade_strength > 0 and state.wc_bg_geo ~= nil
+
+    if not draw_bottom and not draw_top then
+        wipe_bg_osd()
+        return
+    end
+
+    local playresy = osc_param.playresy or 0
+    local playresx = playresy * (osc_param.display_aspect or 0)
+    if playresx <= 0 or playresy <= 0 then return end
+
+    local res_x_i = math.floor(playresx + 0.5)
+    local res_y_i = math.ceil(playresy)
+    local y_top = draw_bottom and math.max(0, math.floor(state.osc_bg_geo.y - state.osc_bg_geo.h - 48)) or -1
+    local osc_alpha_q = draw_bottom and math.floor(osc_op * 255 + 0.5) or 0
+    local wc_h = draw_top and math.min(res_y_i, state.wc_bg_geo.h) or 0
+    local wc_alpha_q = draw_top and math.floor(wc_op * 255 + 0.5) or 0
+    local key = string.format("%d:%d:%d:%d:%d:%d", res_x_i, res_y_i, y_top, osc_alpha_q, wc_h, wc_alpha_q)
+    if state.bg_cache_key == key and state.bg_osd.data ~= "" then
+        return
+    end
+
+    local bg_ass = assdraw.ass_new()
+    local bg_color = osc_color_convert(user_opts.osc_color)
+
+    if draw_bottom then
+        local grad_h = math.max(1, res_y_i - y_top)
+        local num_bands = limit_range(28, 44, math.floor(grad_h / 4))
+        local prev_y = y_top
+        for i = 1, num_bands do
+            local next_y = (i == num_bands) and res_y_i or math.floor(y_top + (grad_h * i / num_bands) + 0.5)
+            if next_y > prev_y then
+                local t = (i - 0.5) / num_bands
+                local ba = 0.78 * (t * t) * osc_op
+                if ba > 0.002 then
+                    bg_ass:new_event()
+                    bg_ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. bg_color .. "&\\1a" .. alpha_to_ass_hex(ba) .. "}")
+                    bg_ass:pos(0, prev_y)
+                    bg_ass:an(7)
+                    bg_ass:draw_start()
+                    bg_ass:rect_cw(0, 0, playresx, next_y - prev_y)
+                    bg_ass:draw_stop()
+                end
+                prev_y = next_y
+            end
+        end
+    end
+
+    if draw_top and wc_h > 0 then
+        local num_bands = 24
+        local prev_y = 0
+        for i = 1, num_bands do
+            local next_y = (i == num_bands) and wc_h or math.floor((wc_h * i / num_bands) + 0.5)
+            if next_y > prev_y then
+                local t = 1 - ((i - 0.5) / num_bands)
+                local ba = 0.68 * (t * t) * wc_op
+                if ba > 0.002 then
+                    bg_ass:new_event()
+                    bg_ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. bg_color .. "&\\1a" .. alpha_to_ass_hex(ba) .. "}")
+                    bg_ass:pos(0, prev_y)
+                    bg_ass:an(7)
+                    bg_ass:draw_start()
+                    bg_ass:rect_cw(0, 0, playresx, next_y - prev_y)
+                    bg_ass:draw_stop()
+                end
+                prev_y = next_y
+            end
+        end
+    end
+
+    set_osd(state.bg_osd, playresx, playresy, bg_ass.text, 999)
+    state.bg_cache_key = key
 end
 
 local function show_bar(label, showtime_key, visible_key, anitype_key, set_visible)
@@ -1173,6 +1287,7 @@ local function hide_bar(label, visible_key, anitype_key, set_visible)
         -- no-op and won't render again to remove the osc, so do that manually.
         state[visible_key] = false
         render_wipe(state.osd)
+        wipe_bg_osd()
     elseif user_opts.fadeduration > 0 then
         if state[visible_key] then
             state[anitype_key] = "out"
@@ -2251,24 +2366,15 @@ end
 
 local layouts = {}
 
--- create the OSC fade background box and window bar alpha box
+-- store OSC & window-bar fade background geometries for cached zero-blur bg_osd
 local function setup_bg_elements(posX, posY, osc_w, osc_h, osc_alpha3, wc_alpha3)
-    new_element("osc_fade_bg", "box")
-    local lo = add_layout("osc_fade_bg")
-    lo.geometry = {x = posX, y = posY, an = 7, w = osc_w, h = osc_h}
-    lo.style = osc_styles.osc_fade_bg
-    lo.layer = 10
-    lo.alpha[3] = osc_alpha3
-
+    state.osc_bg_geo = { x = posX, y = posY, w = osc_w, h = osc_h }
     if window_controls_enabled() and (user_opts.show_window_title or user_opts.window_controls) then
-        new_element("window_bar_alpha_bg", "box")
-        lo = add_layout("window_bar_alpha_bg")
-        lo.geometry = {x = posX, y = -100, an = 7, w = osc_w, h = -1}
-        lo.style = osc_styles.window_fade_bg
-        lo.layer = 10
-        lo.group = "top"
-        lo.alpha[3] = wc_alpha3
+        state.wc_bg_geo = { x = posX, y = 0, w = osc_w, h = 90 }
+    else
+        state.wc_bg_geo = nil
     end
+    state.bg_cache_key = nil
 end
 
 -- Default layout
@@ -3237,6 +3343,8 @@ local function osc_init()
     -- stop seeking with the slider to prevent skipping files
     state.active_element = nil
     state.playing_and_seeking = false
+    state.showhide_areas_dirty = true
+    state.bg_cache_key = nil
 
     -- reset margins and text width
     text_width_cache = {}
@@ -4030,7 +4138,13 @@ local function process_event(source, what)
 
         -- update input area to follow the cursor so only the element
         -- currently under it captures clicks; empty space passes through
-        refresh_input_area()
+        if state.osc_visible then
+            refresh_input_area()
+            state.input_area_cleared = false
+        elseif not state.input_area_cleared then
+            refresh_input_area()
+            state.input_area_cleared = true
+        end
     end
 
     -- ensure rendering after any (mouse) event - icons could change etc
@@ -4158,6 +4272,8 @@ stop_pill_overlay = function()
     sp.curr_x = nil
     sp.target_x = nil
     sp.pre_seek_progress = nil
+    sp.scrim_cache_key = nil
+    render_wipe(state.scrim_osd)
     render_wipe(state.pill_osd)
 end
 
@@ -4363,11 +4479,6 @@ local function get_seek_pill_progress()
     return 0
 end
 
-local function alpha_to_ass_hex(opacity)
-    local a = math.floor(limit_range(0, 255, (1 - limit_range(0, 1, opacity)) * 255) + 0.5)
-    return string.format("&H%02X&", a)
-end
-
 -- Draw one crisp vector chevron triangle centered vertically around y = cy
 local function draw_chevron_tri(ass, x0, x1, cy, half_h, color_hex, opacity)
     ass:new_event()
@@ -4384,16 +4495,19 @@ end
 render_seek_pill_overlay = function()
     local sp = state.seek_pill
     if not user_opts.seek_pill or state.idle_active or state.is_image then
+        if state.scrim_osd.data ~= "" then render_wipe(state.scrim_osd) end
         if state.pill_osd.data ~= "" then render_wipe(state.pill_osd) end
         stop_pill_timer()
         return
     end
     if not sp.active and sp.dismiss_start_time == nil then
+        if state.scrim_osd.data ~= "" then render_wipe(state.scrim_osd) end
         if state.pill_osd.data ~= "" then render_wipe(state.pill_osd) end
         stop_pill_timer()
         return
     end
     if not sp.mode then
+        if state.scrim_osd.data ~= "" then render_wipe(state.scrim_osd) end
         if state.pill_osd.data ~= "" then render_wipe(state.pill_osd) end
         stop_pill_timer()
         return
@@ -4422,6 +4536,7 @@ render_seek_pill_overlay = function()
             sp.curr_x = nil
             sp.target_x = nil
             sp.pre_seek_progress = nil
+            render_wipe(state.scrim_osd)
             render_wipe(state.pill_osd)
             stop_pill_timer()
             -- Restore ModernZ's circle handle cleanly on the exact frame the pill finishes
@@ -4465,6 +4580,7 @@ render_seek_pill_overlay = function()
     -- When OSC is visible, keep the pill opaque as it morphs back into the handle so handoff is seamless
     local pill_opacity = state.osc_visible and 1.0 or hud_opacity
     if pill_opacity <= 0.01 then
+        render_wipe(state.scrim_osd)
         render_wipe(state.pill_osd)
         return
     end
@@ -4522,28 +4638,44 @@ render_seek_pill_overlay = function()
 
     local ass = assdraw.ass_new()
 
-    -- Clean playback (OSC hidden): draw zero-blur slim seekbar at ModernZ's exact seekbar Y
+    -- Clean playback (OSC hidden): draw seamless slim scrim (on cached scrim_osd) + slim seekbar
     if not state.osc_visible and user_opts.seek_pill_slim_hud and hud_opacity > 0.01 then
         local track_h = (seekbar_height_style and seekbar_height_style.height) or 4
         local track_r = user_opts.slider_rounded_corners and ((seekbar_height_style and seekbar_height_style.radius) or (track_h / 2)) or 0
         local bar_x1 = track_x1
         local bar_w = track_w
 
-        -- Ultra-fast 6-band zero-blur bottom gradient scrim (<0.05ms vs slow libass CPU blur28)
-        local scrim_top = math.max(0, track_cy - 54)
-        local scrim_h = (playresy - scrim_top) + 2
-        local band_alphas = { 0.04, 0.09, 0.15, 0.23, 0.34, 0.46 }
-        local band_h = scrim_h / #band_alphas
-        for i, ba in ipairs(band_alphas) do
-            local y0 = scrim_top + (i - 1) * band_h
-            local y1 = (i == #band_alphas) and (playresy + 2) or (y0 + band_h + 0.5)
-            ass:new_event()
-            ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H000000&\\1a" .. alpha_to_ass_hex(ba * hud_opacity) .. "}")
-            ass:pos(0, y0)
-            ass:an(7)
-            ass:draw_start()
-            ass:rect_cw(0, 0, playresx, y1 - y0)
-            ass:draw_stop()
+        -- Seamless 64-strip (~2px) quadratic bottom scrim on dedicated scrim_osd (z = 1002):
+        -- exact non-overlapping integer boundaries (zero seams, zero visible steps, zero CPU blur)
+        local scrim_top = math.max(0, math.floor(track_cy - 68))
+        local scrim_bottom = math.ceil(playresy)
+        local scrim_alpha_q = math.floor(hud_opacity * 255 + 0.5)
+        local scrim_key = string.format("%d:%d:%d:%d", math.floor(playresx + 0.5), scrim_bottom, scrim_top, scrim_alpha_q)
+        if sp.scrim_cache_key ~= scrim_key or state.scrim_osd.data == "" then
+            local scrim_h = math.max(1, scrim_bottom - scrim_top)
+            local num_bands = limit_range(32, 64, math.floor(scrim_h / 2))
+            local scrim_ass = assdraw.ass_new()
+            local scrim_color = osc_color_convert(user_opts.osc_color)
+            local prev_y = scrim_top
+            for i = 1, num_bands do
+                local next_y = (i == num_bands) and scrim_bottom or math.floor(scrim_top + (scrim_h * i / num_bands) + 0.5)
+                if next_y > prev_y then
+                    local t = (i - 0.5) / num_bands
+                    local ba = 0.54 * (t * t) * hud_opacity
+                    if ba > 0.002 then
+                        scrim_ass:new_event()
+                        scrim_ass:append("{\\rDefault\\bord0\\shad0\\blur0\\1c&H" .. scrim_color .. "&\\1a" .. alpha_to_ass_hex(ba) .. "}")
+                        scrim_ass:pos(0, prev_y)
+                        scrim_ass:an(7)
+                        scrim_ass:draw_start()
+                        scrim_ass:rect_cw(0, 0, playresx, next_y - prev_y)
+                        scrim_ass:draw_stop()
+                    end
+                    prev_y = next_y
+                end
+            end
+            set_osd(state.scrim_osd, playresx, playresy, scrim_ass.text, 1002)
+            sp.scrim_cache_key = scrim_key
         end
 
         -- Track background (matching ModernZ's seekbarbg_color)
@@ -4584,6 +4716,9 @@ render_seek_pill_overlay = function()
             ass:round_rect_cw(0, 0, played_w, track_h, track_r)
             ass:draw_stop()
         end
+    elseif state.scrim_osd.data ~= "" then
+        sp.scrim_cache_key = nil
+        render_wipe(state.scrim_osd)
     end
 
     -- Measure pill content (bold text + optional speed chevrons)
@@ -4817,15 +4952,18 @@ local function render()
     run_fade("wc_anitype", "wc_anistart", "wc_animation", wc_visible)
 
     --mouse show/hide area
-    for _, cords in pairs(osc_param.areas["showhide"]) do
-        set_virt_mouse_area(cords.x1, cords.y1, cords.x2, cords.y2, "showhide")
-    end
-    if osc_param.areas["showhide_wc"] then
-        for _, cords in pairs(osc_param.areas["showhide_wc"]) do
-            set_virt_mouse_area(cords.x1, cords.y1, cords.x2, cords.y2, "showhide_wc")
+    if state.showhide_areas_dirty then
+        for _, cords in pairs(osc_param.areas["showhide"]) do
+            set_virt_mouse_area(cords.x1, cords.y1, cords.x2, cords.y2, "showhide")
         end
-    else
-        set_virt_mouse_area(0, 0, 0, 0, "showhide_wc")
+        if osc_param.areas["showhide_wc"] then
+            for _, cords in pairs(osc_param.areas["showhide_wc"]) do
+                set_virt_mouse_area(cords.x1, cords.y1, cords.x2, cords.y2, "showhide_wc")
+            end
+        else
+            set_virt_mouse_area(0, 0, 0, 0, "showhide_wc")
+        end
+        state.showhide_areas_dirty = false
     end
     do_enable_keybindings()
 
@@ -4853,7 +4991,13 @@ local function render()
         end
         state.input_enabled = state.osc_visible
     end
-    refresh_input_area()
+    if state.osc_visible then
+        refresh_input_area()
+        state.input_area_cleared = false
+    elseif not state.input_area_cleared then
+        refresh_input_area()
+        state.input_area_cleared = true
+    end
 
     update_input_area("window-controls", state.wc_visible, "windowcontrols_buttons", function() mp.enable_key_bindings("window-controls") end)
     update_input_area("window-controls-title", state.wc_visible, "windowcontrols_title", function() mp.enable_key_bindings("window-controls-title", "allow-vo-dragging") end)
@@ -4896,6 +5040,7 @@ local function render()
     run_autohide("wc_showtime", hide_wc, wc_areas)
 
     -- actual rendering
+    render_bg_overlay(state.osc_visible, state.wc_visible)
     local ass = assdraw.ass_new()
 
     if state.osc_visible or state.wc_visible then
@@ -4969,6 +5114,7 @@ tick = function()
             render()
         else
             render_wipe(state.osd)
+            wipe_bg_osd()
             stop_pill_overlay()
             if state.showhide_enabled then
                 mp.disable_key_bindings("showhide")
@@ -4982,6 +5128,7 @@ tick = function()
     else
         -- Flush OSD
         render_wipe(state.osd)
+        wipe_bg_osd()
         render_wipe(state.logo_osd)
         stop_pill_overlay()
     end
@@ -5025,6 +5172,7 @@ end
 mp.register_event("shutdown", function()
     stop_speed_hold()
     stop_pill_overlay()
+    wipe_bg_osd()
     reset_margins()
     mp.del_property("user-data/osc")
 end)
@@ -5112,9 +5260,10 @@ mp.register_event("playback-restart", function()
         render_seek_pill_overlay()
         start_pill_loop()
     end
-    request_tick()
+    request_tick_if_visible()
 end)
 mp.observe_property("seeking", "native", function(_, seeking)
+    state.seeking = (seeking == true)
     if not seeking then
         state.seek_pill.last_seek_target = nil
     end
@@ -5142,24 +5291,24 @@ mp.observe_property("user-data/mpv/console/open", "bool", function(_, val)
 end)
 mp.observe_property("display-fps", "number", set_tick_delay)
 mp.observe_property("estimated-display-fps", "number", set_tick_delay)
-observe_cached("demuxer-cache-state", request_tick)
+observe_cached("demuxer-cache-state", request_tick_if_visible)
 mp.observe_property("vo-configured", "bool", request_tick)
 mp.observe_property("playback-time", "number", function(_, val)
-    if val ~= nil and not mp.get_property_bool("seeking", false) and state.seek_pill.pending_auto_seek_base == nil then
+    if val ~= nil and not state.seeking and state.seek_pill.pending_auto_seek_base == nil then
         state.seek_pill.last_playback_time = val
     end
-    request_tick()
+    request_tick_if_visible()
 end)
 observe_cached("osd-dimensions", request_init_resize)
 observe_cached("osd-scale-by-window", request_init_resize)
 mp.observe_property("touch-pos", "native", handle_touch)
-observe_cached("volume", request_tick)
-observe_cached("mute", request_tick)
+observe_cached("volume", request_tick_if_visible)
+observe_cached("mute", request_tick_if_visible)
 observe_cached("eof-reached", function()
     if state.eof_reached and state.seek_pill.is_speed_hold then
         stop_speed_hold()
     end
-    request_tick()
+    request_tick_if_visible()
 end)
 observe_cached("ontop", request_init)
 observe_cached("speed", function()
@@ -5175,9 +5324,9 @@ observe_cached("speed", function()
     elseif state.speed ~= nil then
         sp.last_seen_speed = state.speed
     end
-    request_tick()
+    request_tick_if_visible()
 end)
-observe_cached("chapter", request_tick)
+observe_cached("chapter", request_tick_if_visible)
 -- ensure compatibility with auto loop scripts
 mp.observe_property("loop-file", "bool", function(_, val)
     state.file_loop = (val ~= false)
