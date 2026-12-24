@@ -557,8 +557,20 @@ function update_margins()
 	mp.set_property_native('osd-margin-y', osd_margin_y + config.osd_margin_y)
 	mp.set_property_native('osd-margin-x', osd_margin_x + config.osd_margin_x)
 end
+function is_uosc_dormant()
+	return Manager and Manager.all_disabled
+		and not Menu:is_open()
+		and (not Elements.curtain or Elements.curtain.opacity == 0)
+end
 function create_state_setter(name, callback)
 	return function(_, value)
+		if is_uosc_dormant() then
+			state[name] = value
+			if name == 'fullscreen' or name == 'maximized' or name == 'hidpi_scale' then
+				if callback then callback() end
+			end
+			return
+		end
 		set_state(name, value)
 		if callback then callback() end
 		request_render()
@@ -723,7 +735,9 @@ mp.observe_property('window-maximized', 'bool', create_state_setter('maximized',
 mp.observe_property('idle-active', 'bool', function(_, idle)
 	set_state('is_idle', idle)
 	Elements:trigger('dispositions')
-	mp.commandv('script-message-to', 'thumbfast', 'clear')
+	if not thumbnail.disabled and thumbnail.width > 0 then
+		mp.commandv('script-message-to', 'thumbfast', 'clear')
+	end
 end)
 mp.observe_property('pause', 'bool', create_state_setter('pause', function() file_end_timer:kill() end))
 mp.observe_property('volume', 'number', create_state_setter('volume'))
@@ -740,6 +754,7 @@ mp.observe_property('demuxer-via-network', 'native', create_state_setter('is_str
 	Elements:trigger('dispositions')
 end))
 mp.observe_property('demuxer-cache-state', 'native', function(prop, cache_state)
+	if is_uosc_dormant() then return end
 	local cached_ranges, bof, eof, uncached_ranges = nil, nil, nil, nil
 	if cache_state then
 		cached_ranges, bof, eof = cache_state['seekable-ranges'], cache_state['bof-cached'], cache_state['eof-cached']
@@ -1201,6 +1216,7 @@ Manager = {
 	_disabled_by = {},
 	---@type table<string, boolean>
 	disabled = {},
+	all_disabled = false,
 }
 
 -- Set client and which elements it wishes disabled. To undo just pass an empty `element_ids` for the same `client`.
@@ -1225,6 +1241,14 @@ function Manager:_commit()
 	end
 
 	-- We use `on_display` event to tell elements to update their dimensions
+	local all = true
+	for _, id in ipairs(self._ids) do
+		if not self.disabled[id] then
+			all = false
+			break
+		end
+	end
+	self.all_disabled = all
 	Elements:trigger('display')
 end
 

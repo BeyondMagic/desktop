@@ -435,6 +435,12 @@ end
 -- Movement
 local function handle_mouse_pos(_, mouse)
 	if not mouse or cursor.disabled then return end
+	if is_uosc_dormant and is_uosc_dormant() then
+		cursor.x, cursor.y = mouse.x, mouse.y
+		cursor.hover = mouse.hover
+		cursor.last_hover = mouse.hover
+		return
+	end
 	if cursor.last_hover and not mouse.hover then
 		cursor:leave()
 	elseif not (cursor.last_hover == false and mouse.hover == false) then -- filters out duplicate mouse out events
@@ -445,6 +451,7 @@ end
 
 local function handle_touch_pos(_, touches)
 	if not touches or cursor.disabled then return end
+	if is_uosc_dormant and is_uosc_dormant() then return end
 	local touch = touches[1]
 	if touch then
 		cursor:move(touch.x, touch.y)

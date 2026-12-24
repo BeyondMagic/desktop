@@ -1098,6 +1098,7 @@ end
 state.render_timer = mp.add_timeout(0, render)
 state.render_timer:kill()
 function request_render()
+	if is_uosc_dormant and is_uosc_dormant() and osd.data == '' then return end
 	if state.render_timer:is_enabled() then return end
 	local timeout = math.max(0, state.render_delay - (mp.get_time() - state.render_last_time))
 	state.render_timer.timeout = timeout
