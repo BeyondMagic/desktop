@@ -108,6 +108,7 @@ function Menu:init(data, callback, opts)
 	self.opts = opts or {}
 	self.offset_x = 0 -- Used for submenu transition animation.
 	self.mouse_nav = self.opts.mouse_nav -- Stops pre-selecting items
+	self.mouse_hovered_index = nil -- Current menu's item being hovered by mouse, ignoring it's selectable or not.
 	self.item_height = nil
 	self.min_width = nil
 	self.item_spacing = 1
@@ -700,7 +701,8 @@ end
 
 ---@param shortcut? Shortcut
 function Menu:handle_cursor_up(shortcut)
-	if self.proximity_raw <= -self.padding and self.drag_last_y and not self.is_dragging then
+	if self.proximity_raw <= -self.padding and self.drag_last_y and not self.is_dragging
+	and self.mouse_hovered_index == self.current.selected_index then
 		self:activate_selected_item(shortcut, true)
 	end
 	if self.is_dragging then
@@ -813,7 +815,7 @@ end
 function Menu:search_internal(menu_id, no_select_first)
 	local menu = self:get_menu(menu_id)
 	if not menu then return end
-	local query = menu.search.query:lower()
+	local query = lower_non_ascii(menu.search.query):lower()
 	if query == '' then
 		-- Reset menu state to what it was before search
 		for key, value in pairs(menu.search.source) do menu[key] = value end
@@ -848,7 +850,8 @@ function search_items(items, query, recursive, prefix)
 	for _, item in ipairs(items) do
 		if item.selectable ~= false then
 			local prefixed_title = prefix and prefix .. ' / ' .. (item.title or '') or item.title
-			haystacks[#haystacks + 1] = item.title
+			-- ASCII is left to fzy, as it gives a bonus to capital letters
+			haystacks[#haystacks + 1] = lower_non_ascii(item.title or '')
 			flat_items[#flat_items + 1] = item
 
 			if item.items and recursive then
@@ -862,14 +865,13 @@ function search_items(items, query, recursive, prefix)
 	local fuzzy = fzy.filter(query, haystacks, false)
 	for _, match in ipairs(fuzzy) do
 		local idx, positions, score = match[1], match[2], match[3]
-		local matched_title = haystacks[idx]
 		local item = flat_items[idx]
 		local prefixed_title = prefix and prefix .. ' / ' .. (item.title or '') or item.title
 
 		if item.selectable ~= false and not (item.items and recursive) and not seen[item] then
 			local bold = item.bold or options.font_bold
 			local font_color = item.active and fgt or bgt
-			local ass_safe_title = highlight_match(matched_title, positions, font_color, bold) or nil
+			local ass_safe_title = highlight_match(item.title or '', positions, font_color, bold) or nil
 			local new_item = table_assign({}, item)
 			new_item.title = prefixed_title
 			new_item.ass_safe_title = prefix and prefix .. ' / ' .. (ass_safe_title or '') or ass_safe_title
@@ -880,8 +882,8 @@ function search_items(items, query, recursive, prefix)
 	end
 
 	for _, item in ipairs(items) do
-		local title = item.title and item.title:lower()
-		local hint = item.hint and item.hint:lower()
+		local title = romanization and item.title and lower_non_ascii(item.title):lower()
+		local hint = item.hint and lower_non_ascii(item.hint):lower()
 		local bold = item.bold or options.font_bold
 		local font_color = item.active and fgt or bgt
 		local ass_safe_title = nil
@@ -890,7 +892,7 @@ function search_items(items, query, recursive, prefix)
 			local score = 0
 			local match = false
 
-			if title and romanization then
+			if title then
 				local ligature_conv_title, ligature_roman = char_conv(title, true)
 				local initials_arr_conv, initials_roman = char_conv(title, false)
 				local initials_conv_title = concat(initials(initials_arr_conv))
@@ -1456,14 +1458,16 @@ function Menu:render()
 			}
 
 			-- Select hovered item
-			if is_current and self.mouse_nav and item.selectable ~= false
-				-- Do not select items if cursor is moving towards a submenu
-				and (not submenu_rect or not cursor:direction_to_rectangle_distance(submenu_rect))
+			if is_current and self.mouse_nav
 				and (submenu_is_hovered or get_point_to_rectangle_proximity(cursor, item_rect_hitbox) <= 0) then
-				menu.selected_index = index
-				if not is_selected then
-					is_selected = true
-					request_render()
+				self.mouse_hovered_index = index
+				-- Do not select items if cursor is moving towards a submenu
+				if item.selectable ~= false and (not submenu_rect or not cursor:direction_to_rectangle_distance(submenu_rect)) then
+					menu.selected_index = index
+					if not is_selected then
+						is_selected = true
+						request_render()
+					end
 				end
 			end
 
@@ -1555,7 +1559,7 @@ function Menu:render()
 
 						-- Select action on cursor hover
 						if self.mouse_nav and get_point_to_rectangle_proximity(cursor, rect) <= 0 then
-							cursor:zone('primary_down', rect, self:create_action(function(shortcut)
+							cursor:zone('primary_click', rect, self:create_action(function(shortcut)
 								self:activate_selected_item(shortcut, true)
 							end))
 							blur_action_index = false
@@ -1589,7 +1593,9 @@ function Menu:render()
 						and bg_rect.ax + (bg_rect.bx - bg_rect.ax) / 2
 						or content_bx - (icon_size / 2)
 					if item.icon == 'spinner' then
-						ass:spinner(x, item_center_y, icon_size * 1.5, {color = font_color, opacity = menu_opacity * 0.8})
+						ass:spinner(x, item_center_y, icon_size * 1.5, {
+							color = font_color, opacity = menu_opacity * 0.8, clip = item_clip,
+						})
 					else
 						ass:icon(x, item_center_y, icon_size * 1.5, item.icon, {
 							color = font_color, opacity = menu_opacity, clip = item_clip,
@@ -1670,7 +1676,7 @@ function Menu:render()
 				color = fg, border = state.scale, border_color = bg, opacity = opacity,
 			})
 			if text then
-				ass:txt(icon_x + self.font_size * 0.75, icon_y, 4, text, {
+				ass:txt(icon_x + self.font_size * 0.75, icon_y - self.font_size * 0.5, 7, ass_escape(text), {
 					size = self.font_size,
 					color = fg,
 					border = state.scale,
