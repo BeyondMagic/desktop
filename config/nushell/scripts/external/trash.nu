@@ -24,7 +24,16 @@ def trash-dirs []: nothing -> table<dir: path, mount: string> {
 		mount: "/"
 	}
 
-	let uid = (^id -u | str trim)
+	let uid = try {
+		open --raw /proc/self/status
+		| lines
+		| where { $in starts-with "Uid:" }
+		| first
+		| split row "\t"
+		| get 1
+	} catch {
+		^id -u | str trim
+	}
 	let volume_trashes = (
 		open --raw /proc/mounts
 		| lines
@@ -58,7 +67,7 @@ def parse-trashinfo [
 	mount: string
 	file_map: record
 ]: nothing -> any {
-	let name = ($info_file | path basename | str replace --regex '\.trashinfo$' '')
+	let name = ($info_file | path basename | str substring 0..<(-10))
 	let meta = ($file_map | get --optional $name)
 
 	if ($meta | is-empty) {
@@ -68,13 +77,18 @@ def parse-trashinfo [
 	let trashed = ($trash_dir | path join "files" $name)
 	let content = (try { open --raw $info_file | lines } catch { [] })
 
-	let raw_path = (
-		$content
-		| where { $in starts-with "Path=" }
-		| get --optional 0
-		| default ""
-		| str replace --regex '^Path=' ''
-	)
+	mut raw_path = ""
+	mut raw_date = ""
+	for line in $content {
+		if ($line starts-with "Path=") {
+			$raw_path = ($line | str substring 5..)
+		} else if ($line starts-with "DeletionDate=") {
+			$raw_date = ($line | str substring 13..)
+		}
+	}
+	let raw_path = $raw_path
+	let raw_date = $raw_date
+
 	let decoded = (try { $raw_path | url decode } catch { $raw_path })
 	let original = if ($decoded | is-empty) {
 		""
@@ -84,13 +98,6 @@ def parse-trashinfo [
 		$mount | path join $decoded
 	}
 
-	let raw_date = (
-		$content
-		| where { $in starts-with "DeletionDate=" }
-		| get --optional 0
-		| default ""
-		| str replace --regex '^DeletionDate=' ''
-	)
 	let deleted_at = (try { $raw_date | into datetime } catch { null })
 
 	{
