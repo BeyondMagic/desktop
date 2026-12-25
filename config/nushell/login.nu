@@ -131,6 +131,9 @@ let environment = {
 		# Python: startup file for Python.
 		PYTHONSTARTUP: ($xdg_config_home + '/python/startup.py'),
 
+		# Hyperbox: mail manager.
+		HYPERBOX_HOME: ($xdg_config_home + '/hyperbox/'),
+
 		# Go path for binaries, etc.
 		GOPATH: ($env.HOME + '/.config/go'),
 
