@@ -79,7 +79,7 @@ export def add [
 export def setup [
 	database: list<string> = $default_database # The database(s) to load from.
 ]: nothing -> nothing {
-	$database | par-each {|path|
+	$database | each {|path|
 		[] | save $path
 	}
 	null
@@ -91,7 +91,7 @@ export def main [
 	--sort = true # Sort quotes by date added.
 ]: nothing -> list<any> {
 	let files = $database
-		| par-each {|item|
+		| each {|item|
 			glob $item
 		}
 		| flatten

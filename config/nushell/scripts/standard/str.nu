@@ -15,7 +15,7 @@ export def transform [
 	let new = $slice
 		| drop 1
 		| enumerate
-		| par-each {|e|
+		| each {|e|
 			$e.item + $find
 		}
 

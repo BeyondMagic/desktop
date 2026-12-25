@@ -37,8 +37,8 @@ export def add [
 
 	if not ($ignore | is-empty) {
 		let ignore_parsed = $ignore
-			| par-each {
-				[ --ignore ] ++ [ $in ]
+			| each {
+				[ --ignore $in ]
 			}
 			| flatten
 
@@ -104,8 +104,8 @@ export def upgrade [
 
 	if not ($ignore | is-empty) {
 		let ignore_parsed = $ignore
-			| par-each {
-				[ --ignore ] ++ [ $in ]
+			| each {
+				[ --ignore $in ]
 			}
 			| flatten
 

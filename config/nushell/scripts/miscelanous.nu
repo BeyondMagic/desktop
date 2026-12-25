@@ -6,8 +6,8 @@ export def cpdir [
 ]: nothing -> nothing {
 	$file
 	| path expand
-	| ^tr -d '\r\n'
-	| ^sed 's/\/$//'
+	| str trim
+	| str trim --right --char '/'
 	| ^wl-copy
 }
 
@@ -29,7 +29,7 @@ export def get-magnets [
 	$in
 	| parse --regex 'href="magnet:(.*?)"'
 	| get capture0
-	| par-each --keep-order {
+	| each {
 		'magnet:' + $in
 	}
 }
