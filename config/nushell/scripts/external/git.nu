@@ -58,10 +58,9 @@ def parse-files [base?: string]: string -> table<name: string, type: string, siz
 	| lines
 	| par-each {|path|
 		let full = $before | path join $path
-		if ($full | path type | is-not-empty) {
-			ls --directory $full
-			| first
-		} else {
+		try {
+			ls --directory $full | get 0
+		} catch {
 			{
 				name: $full
 				type: 'deleted'
@@ -73,8 +72,16 @@ def parse-files [base?: string]: string -> table<name: string, type: string, siz
 }
 
 # Realpath fix.
-def realpath []: string -> string {
-	^realpath -s --relative-to='./' $in
+def realpath [pwd?: string]: string -> string {
+	let p = $in
+	let base = ($pwd | default $env.PWD | str trim --right --char '/')
+	if $p == $base {
+		'.'
+	} else if ($p starts-with $"($base)/") {
+		$p | str substring (($base | str length) + 1)..
+	} else {
+		^realpath -s --relative-to='./' $p
+	}
 }
 
 # List untracked files.
@@ -86,17 +93,18 @@ export def 'list untracked' [
 	} else {
 		$base
 	}
+	let pwd = $env.PWD
 
 	cd $before
 
 	let result = main [ -c core.quotepath=false ls-files --others --exclude-standard ]
 		| collect
-		| parse-files $base
+		| parse-files $before
 
 	cd -
 
 	$result
-	| update name { realpath }
+	| update name { realpath $pwd }
 }
 
 # See history changes of a path.
@@ -152,6 +160,13 @@ export def diff [
 	--cached = true # List also staged files.
 ]: nothing -> table {
 
+	let repo_root = if ($base | is-empty) {
+		root
+	} else {
+		$base
+	}
+	let pwd = $env.PWD
+
 	let content_git = if ($base | is-empty) {
 		main [ '-c' 'core.quotepath=false' 'diff' '--name-only' ]
 	} else {
@@ -159,14 +174,14 @@ export def diff [
 	}
 
 	mut result = $content_git
-		| parse-files
+		| parse-files $repo_root
 		| default true 'tracked'
 		| default false 'staged'
-		| update name { realpath }
+		| update name { realpath $pwd }
 	
 	if $untracked {
 		$result = $result ++ (
-			list untracked $base
+			list untracked $repo_root
 			| default false tracked
 			| default false 'staged'
 		)
@@ -175,10 +190,10 @@ export def diff [
 	if $cached {
 		$result = $result ++ (
 			main [ 'diff' '--name-only' '--cached' ]
-			| parse-files
+			| parse-files $repo_root
 			| default true 'tracked'
 			| default true 'staged'
-			| update 'name' { realpath }
+			| update 'name' { realpath $pwd }
 		)
 	}
 
