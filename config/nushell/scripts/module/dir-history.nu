@@ -5,6 +5,7 @@ const DIR_HISTORY_STALE_AGE = 30day
 const DIR_HISTORY_DEDUP_WINDOW = 5sec
 const LOCK_TIMEOUT = 1sec
 const LOCK_STALE_AGE = 10sec
+const REMOTE_FS_TYPES = [nfs nfs4 cifs smb3 sshfs 9p davfs]
 
 # ANSI colour shortcuts
 const A = {
@@ -43,6 +44,32 @@ def read-history-file [file_path: path]: nothing -> record {
 	}
 }
 
+def remote-mount-prefixes []: nothing -> list<string> {
+	try {
+		open --raw /proc/mounts
+		| lines
+		| each {|line|
+			let cols = ($line | split row " ")
+			let fs = ($cols | get --optional 2 | default "")
+			if (($fs starts-with "fuse.") and $fs != "fuseblk") or ($fs in $REMOTE_FS_TYPES) {
+				$cols | get --optional 1 | default "" | str replace --all '\040' ' ' | str trim --right --char '/'
+			}
+		}
+		| compact
+	} catch { [] }
+}
+
+def expand-tilde [home: string]: string -> string {
+	let p = $in
+	if $p == "~" {
+		$home
+	} else if ($p starts-with "~/") {
+		$"($home)($p | str substring 1..)"
+	} else {
+		$p
+	}
+}
+
 def load-history [hist_path: path]: nothing -> any {
 	let bak_path = $"($hist_path).bak"
 
@@ -53,8 +80,8 @@ def load-history [hist_path: path]: nothing -> any {
 				print --stderr $"dir-history: restored missing history from ($bak_path)"
 				let tmp_file = $"($hist_path).($nu.pid).tmp"
 				try {
-					^cp -f $bak_path $tmp_file
-					^mv -f $tmp_file $hist_path
+					cp --force $bak_path $tmp_file
+					mv --force $tmp_file $hist_path
 				}
 				return $bak.data
 			}
@@ -71,15 +98,15 @@ def load-history [hist_path: path]: nothing -> any {
 	let stamp = (date now | format date '%Y%m%d_%H%M%S_%6f')
 	let suffix = (random chars --length 4)
 	let corrupt_path = $"($hist_path).corrupt.($stamp).($nu.pid).($suffix)"
-	^mv -f $hist_path $corrupt_path
+	mv --force $hist_path $corrupt_path
 
 	if ($bak_path | path exists) {
 		let bak = (read-history-file $bak_path)
 		if $bak.ok {
 			print --stderr $"dir-history: corrupt history preserved at ($corrupt_path); recovered from ($bak_path)"
 			let tmp_file = $"($hist_path).($nu.pid).tmp"
-			^cp -f $bak_path $tmp_file
-			^mv -f $tmp_file $hist_path
+			cp --force $bak_path $tmp_file
+			mv --force $tmp_file $hist_path
 			return $bak.data
 		}
 	}
@@ -91,27 +118,24 @@ def load-history [hist_path: path]: nothing -> any {
 
 def save-history [hist: list<record>, hist_path: path]: nothing -> nothing {
 	let tmp_file = $"($hist_path).($nu.pid).tmp"
-	$hist | to json | save --force --raw $tmp_file
+	$hist | to json --raw | save --force --raw $tmp_file
 
-	let check = (read-history-file $tmp_file)
-	if not $check.ok {
-		try { ^rm -f $tmp_file }
-		error make { msg: $"dir-history: refused to save invalid JSON: ($check.error)" }
-	}
-
-	if ($hist_path | path exists) and (read-history-file $hist_path).ok {
+	if ($hist_path | path exists) {
 		let bak_tmp = $"($hist_path).bak.($nu.pid).tmp"
-		^cp -f $hist_path $bak_tmp
-		^mv -f $bak_tmp $"($hist_path).bak"
+		cp --force $hist_path $bak_tmp
+		mv --force $bak_tmp $"($hist_path).bak"
 	}
 
-	^mv -f $tmp_file $hist_path
+	mv --force $tmp_file $hist_path
 }
 
 # Acquire an atomic mkdir lock so concurrent Nushell and Yazi writes never race.
 def with-history-lock [action: closure]: nothing -> any {
 	let lock_dir = (lock-path)
-	mkdir ($lock_dir | path dirname)
+	let parent = ($lock_dir | path dirname)
+	if not ($parent | path exists) {
+		mkdir $parent
+	}
 
 	let deadline = ((date now) + $LOCK_TIMEOUT)
 	mut acquired = false
@@ -128,7 +152,7 @@ def with-history-lock [action: closure]: nothing -> any {
 			null
 		}
 		if ($modified | is-not-empty) and ((date now) - $modified) > $LOCK_STALE_AGE {
-			try { ^rm -rf $lock_dir }
+			try { rm --force --recursive $lock_dir }
 			continue
 		}
 
@@ -141,10 +165,10 @@ def with-history-lock [action: closure]: nothing -> any {
 
 	try {
 		let result = (do $action)
-		try { ^rm -rf $lock_dir }
+		try { rm --force --recursive $lock_dir }
 		$result
 	} catch {|err|
-		try { ^rm -rf $lock_dir }
+		try { rm --force --recursive $lock_dir }
 		error make { msg: $err.msg }
 	}
 }
@@ -199,9 +223,9 @@ def normalize-history [
 	let home = (canonical-home)
 
 	$items
-	| each {|row|
+	| par-each --keep-order {|row|
 		let resolved = ($row.path | path expand)
-		if ($resolved | path exists) and ($resolved | path type) == 'dir' {
+		if ($resolved | path type) == 'dir' {
 			$row | update path ($resolved | contract-home-path $home)
 		} else if $prune_missing {
 			null
@@ -259,7 +283,7 @@ export def "record" [
 	}
 
 	let expanded = ($dir | path expand)
-	if not ($expanded | path exists) or ($expanded | path type) != 'dir' {
+	if ($expanded | path type) != 'dir' {
 		return
 	}
 
@@ -271,21 +295,18 @@ export def "record" [
 			mut hist = (load-history $hist_path)
 			let now = (date now)
 
-			let existing = ($hist | where path == $stored_path | get --optional 0)
-			if ($existing | is-not-empty) {
+			let idx = (if ($hist | is-empty) { 0 } else { $hist.path | take until { $in == $stored_path } | length })
+			if $idx < ($hist | length) {
+				let existing = ($hist | get $idx)
 				let elapsed = ($now - ($existing.last_visit | into datetime))
 				if $elapsed >= 0sec and $elapsed < $DIR_HISTORY_DEDUP_WINDOW {
 					return
 				}
 
-				$hist = ($hist | each {|row|
-					if $row.path == $stored_path {
-						$row
-						| update count ($row.count + 1)
-						| update last_visit $now
-					} else {
-						$row
-					}
+				$hist = ($hist | update $idx {
+					path: $stored_path
+					count: ($existing.count + 1)
+					last_visit: $now
 				})
 			} else {
 				$hist = ($hist | append {
@@ -348,96 +369,126 @@ export def "pick" [
 	let hist_path = (history-path)
 	let max = ($max | default $DIR_HISTORY_MAX)
 
-	# Lazy cleanup: dereference symlinks and merge duplicates without pruning
-	# missing/unmounted paths from disk.
-	mut hist = (with-history-lock {
-		let current = (load-history $hist_path)
-		let normalized = ($current | normalize-history)
-		if $normalized != $current {
-			save-history $normalized $hist_path
-		}
-		$normalized
-	} | default [])
-
-	# Hide missing/unmounted directories from fzf display only.
-	$hist = ($hist | where {
-		let resolved = ($in.path | path expand)
-		($resolved | path exists) and ($resolved | path type) == 'dir'
-	})
+	# Lock-free read: writes use atomic temp-file + rename, so readers always see a consistent snapshot.
+	let hist = (try { load-history $hist_path } catch { [] })
 
 	if ($hist | is-empty) {
 		return ""
 	}
 
-	# Sort: by default newest first; with --by-frecency, frecency score; with --by-frequency, most-visited first.
-	$hist = if $by_frecency {
-		$hist | sort-by-frecency
+	let now = (date now)
+
+	# Sort first in RAM (default newest first; --by-frecency; --by-frequency).
+	let sorted = if $by_frecency {
+		$hist
+		| insert _score {|r|
+			let raw_age = (($now - ($r.last_visit | into datetime)) / 1day)
+			let age_days = if $raw_age < 0 { 0.0 } else { $raw_age }
+			$r.count / ($age_days + 1.0)
+		}
+		| sort-by _score --reverse
 	} else if $by_frequency {
 		$hist | sort-by count --reverse
 	} else {
 		$hist | sort-by last_visit --reverse
 	}
 
-	# Limit the number of candidates sent to fzf.
-	$hist = ($hist | first $max)
+	# Single parallel filter + format pass. Skip stat syscalls on FUSE/remote mounts
+	# so cold network/rclone caches never stall opening fzf.
+	let home = ($nu.home-dir | str trim --right --char '/')
+	let local_tz = ($now | format date '%:z')
+	let remote_mounts = (remote-mount-prefixes)
 
 	# ---- Build coloured display lines --------------------------------
 	# Field 1 (shown):  [N]  ~/path/to/dir   2026-11-12 10:30
 	# Field 2 (hidden): expanded absolute path for preview & return
-	let lines = ($hist | each {|row|
-		let count_col = (count-color $row.count)
-		let date_str  = ($row.last_visit | format date '%Y-%m-%d %H:%M')
-		let full_path = ($row.path | path expand)
-		let display   = [
-			$"($count_col)[($row.count)]($A.reset)"
-			$"($A.cyan)($row.path)($A.reset)"
-			$"($A.dim)($date_str)($A.reset)"
-		] | str join "  "
-		$"($display)\t($full_path)"
-	} | str join (char newline))
+	let lines = (
+		$sorted
+		| par-each --keep-order {|row|
+			let p = $row.path
+			let full_path = ($p | expand-tilde $home)
+			let is_remote = ($remote_mounts | any {|m| $full_path == $m or ($full_path starts-with $"($m)/") })
+			if (not $is_remote) and ($full_path | path type) != 'dir' {
+				null
+			} else {
+				let c = $row.count
+				let count_col = if $c <= 1 {
+					"\e[2;37m"
+				} else if $c <= 3 {
+					"\e[38;5;245m"
+				} else if $c <= 5 {
+					"\e[38;5;250m"
+				} else if $c <= 9 {
+					"\e[38;5;220m"
+				} else if $c <= 19 {
+					"\e[38;5;214m"
+				} else if $c <= 49 {
+					"\e[38;5;208m"
+				} else if $c <= 99 {
+					"\e[38;5;202m"
+				} else if $c <= 199 {
+					"\e[38;5;196m"
+				} else {
+					"\e[1;38;5;196m"
+				}
+				let lv = $row.last_visit
+				let date_str = if (($lv | describe) == 'string') and (($lv | str length) >= 16) and ($lv | str ends-with $local_tz) {
+					$"($lv | str substring 0..9) ($lv | str substring 11..15)"
+				} else {
+					$lv | format date '%Y-%m-%d %H:%M'
+				}
+				$"($count_col)[($c)]($A.reset)  ($A.cyan)($p)($A.reset)  ($A.dim)($date_str)($A.reset)\t($full_path)"
+			}
+		}
+		| compact
+		| first $max
+		| to text
+	)
+
+	if ($lines | is-empty) {
+		return ""
+	}
 
 	# ---- Pick the best preview command available ---------------------
 	# eza is the prettiest; lsd is close; GNU ls with --color=always is
-	# the safe fallback (^ls forces the external binary, bypassing
-	# Nushell's table-formatted `ls`).
+	# the safe fallback (runs under /bin/sh via with-env below).
 	let preview_cmd = if (which eza | is-not-empty) {
 		"eza --tree --level=2 --icons --group-directories-first --color=always {2}"
 	} else if (which lsd | is-not-empty) {
 		"lsd --tree --depth=2 --color=always {2}"
 	} else {
-		"^ls -la --color=always {2}"
+		"ls -la --color=always {2}"
 	}
 
 	 # ---- Run fzf -----------------------------------------------------
-	let selected = (
-		$lines
-		| fzf --ansi
-			  --ignore-case
-			  --scheme=path
-			  --delimiter "\t"
-			  --with-nth 1
-			  --prompt "  CD  ➜  "
-			  --pointer "  "
-			  --marker "  "
-			  --border rounded
-			  --border-label " Recent Directories "
-			  --border-label-pos 2
-			  --preview $preview_cmd
-			  --preview-window "right:55%:wrap"
-			  --preview-label " Preview "
-			  --color "fg:white,bg:-1,hl:magenta,fg+:bright-white,bg+:-1,hl+:bright-magenta,prompt:yellow,pointer:bright-yellow,marker:green,spinner:cyan,info:cyan,header:grey,border:bright-black,label:cyan"
-			  --height 80%
-			  --layout reverse
-			  --info inline-right
-			  --separator "─"
-		| str trim
-	)
+	let fzf_args = [
+		--ansi
+		--ignore-case
+		--scheme=path
+		--delimiter "\t"
+		--with-nth 1
+		--prompt "  CD  ➜  "
+		--pointer "  "
+		--marker "  "
+		--border rounded
+		--border-label " Recent Directories "
+		--border-label-pos 2
+		--preview $preview_cmd
+		--preview-window "right:55%:wrap"
+		--preview-label " Preview "
+		--color "fg:white,bg:-1,hl:magenta,fg+:bright-white,bg+:-1,hl+:bright-magenta,prompt:yellow,pointer:bright-yellow,marker:green,spinner:cyan,info:cyan,header:grey,border:bright-black,label:cyan"
+		--height 80%
+		--layout reverse
+		--info inline-right
+		--separator "─"
+	]
+	let selected = (with-env { SHELL: /bin/sh } {
+		$lines | ^fzf ...$fzf_args | str trim
+	})
 
 	if ($selected | is-empty) {
 		return ""
 	}
-
-	echo $selected
 
 	# Field 2 (index 1 after tab split) is the expanded absolute path.
 	$selected
