@@ -9,20 +9,20 @@ def sessions-dir []: nothing -> string {
 	$state_home | path join 'nvim' 'sessions'
 }
 
-def shorten-home [path: string]: nothing -> string {
-	let home = ($env.HOME | path expand | str trim --right --char '/')
-	if $path == $home {
+def shorten-home [path: string, home?: string]: nothing -> string {
+	let h = ($home | default ($env.HOME | path expand | str trim --right --char '/'))
+	if $path == $h {
 		'~'
-	} else if ($path | str starts-with $"($home)/") {
-		'~' + ($path | str substring ($home | str length)..)
+	} else if ($path | str starts-with $"($h)/") {
+		'~' + ($path | str substring ($h | str length)..)
 	} else {
 		$path
 	}
 }
 
-def format-relative-age [ts: int]: nothing -> string {
-	let now = ((date now) | format date '%s' | into int)
-	let diff = ([0 ($now - $ts)] | math max)
+def format-relative-age [ts: int, now?: int]: nothing -> string {
+	let now_ts = ($now | default ((date now) | format date '%s' | into int))
+	let diff = ([0 ($now_ts - $ts)] | math max)
 	if $diff < 60 {
 		'just now'
 	} else if $diff < 3600 {
@@ -117,8 +117,10 @@ def load-sessions []: nothing -> list<record> {
 		if ($legacy | path exists) { [ $legacy ] } else { [] }
 	}
 
+	let home = ($env.HOME | path expand)
+
 	$candidates
-	| each {|vim_path|
+	| par-each {|vim_path|
 		let meta_path = ($vim_path | str replace --regex '\.vim$' '.meta.json')
 		let meta = if ($meta_path | path exists) {
 			try { open $meta_path } catch { null }
@@ -126,13 +128,17 @@ def load-sessions []: nothing -> list<record> {
 			null
 		}
 		if $meta != null {
-			let mtime = try { ls $vim_path | get 0.modified | format date '%s' | into int } catch { 0 }
+			let updated_at = if ($meta.updated_at? | is-not-empty) {
+				$meta.updated_at | into int
+			} else {
+				try { ls $vim_path | get 0.modified | format date '%s' | into int } catch { 0 }
+			}
 			let files = ($meta.files? | default [])
 			let active_file = ($meta.active_file? | default (if ($files | is-not-empty) { $files | get 0 } else { '' }))
 			{
 				session: $vim_path
-				cwd: ($meta.cwd? | default ($env.HOME | path expand))
-				updated_at: (($meta.updated_at? | default $mtime) | into int)
+				cwd: ($meta.cwd? | default $home)
+				updated_at: $updated_at
 				active_file: $active_file
 				files: $files
 			}
@@ -144,14 +150,14 @@ def load-sessions []: nothing -> list<record> {
 	| first $MAX_SESSIONS
 }
 
-def build-session-preview [row: record]: nothing -> string {
+def build-session-preview [row: record, home: string, now: int]: nothing -> string {
 	let updated_str = ($"($row.updated_at)000000000" | into int | into datetime | date to-timezone local | format date '%Y-%m-%d %H:%M:%S')
-	let age = (format-relative-age $row.updated_at)
-	let cwd_short = (shorten-home $row.cwd)
+	let age = (format-relative-age $row.updated_at $now)
+	let cwd_short = (shorten-home $row.cwd $home)
 	let header = [
 		$"Directory: ($cwd_short)"
 		$"Updated:   ($updated_str) \(($age)\)"
-		$"Session:   (shorten-home $row.session)"
+		$"Session:   (shorten-home $row.session $home)"
 		""
 		$"Files \(($row.files | length)\):"
 	]
@@ -159,7 +165,7 @@ def build-session-preview [row: record]: nothing -> string {
 		[ "  (none)" ]
 	} else {
 		$row.files | each {|f|
-			let label = (shorten-home $f)
+			let label = (shorten-home $f $home)
 			if $f == $row.active_file {
 				$"  * ($label) [active]"
 			} else {
@@ -177,12 +183,14 @@ def pick-session [sessions: list<record>]: nothing -> string {
 		cyan: (ansi cyan)
 		green: (ansi green)
 	}
+	let home = ($env.HOME | path expand | str trim --right --char '/')
+	let now = ((date now) | format date '%s' | into int)
 
 	let lines = (
 		$sessions
 		| each {|row|
-			let age = (format-relative-age $row.updated_at | fill --alignment left --width 10)
-			let cwd_short = (shorten-home $row.cwd)
+			let age = (format-relative-age $row.updated_at $now | fill --alignment left --width 10)
+			let cwd_short = (shorten-home $row.cwd $home)
 			let count = ($row.files | length)
 			let count_label = if $count == 1 { '1 file' } else { $"($count) files" }
 			let active_name = if ($row.active_file | is-not-empty) {
@@ -196,36 +204,37 @@ def pick-session [sessions: list<record>]: nothing -> string {
 				$count_label
 			}
 			let display = $"($A.dim)($age)($A.reset)  ($A.cyan)($cwd_short)($A.reset)  ($A.dim)\(($summary)\)($A.reset)"
-			let preview_b64 = (build-session-preview $row)
+			let preview_b64 = (build-session-preview $row $home $now)
 			$"($display)\t($row.session)\t($preview_b64)"
 		}
 		| str join (char newline)
 	)
 
+	let fzf_args = [
+		--ansi
+		--ignore-case
+		--nth 1
+		--delimiter "\t"
+		--with-nth 1
+		--prompt "  SESSION  ➜  "
+		--pointer "  "
+		--marker "  "
+		--border rounded
+		--border-label " Recent Neovim Sessions "
+		--border-label-pos 2
+		--preview "echo {3} | base64 -d"
+		--preview-window "right:50%:wrap"
+		--preview-label " Preview "
+		--color "fg:white,bg:-1,hl:magenta,fg+:bright-white,bg+:-1,hl+:bright-magenta,prompt:yellow,pointer:bright-yellow,marker:green,spinner:cyan,info:cyan,header:grey,border:bright-black,label:cyan"
+		--height 80%
+		--layout reverse
+		--info inline-right
+		--separator "─"
+	]
 	let selected = try {
-		(
-			$lines
-			| fzf --ansi
-				--ignore-case
-				--nth 1
-				--delimiter "\t"
-				--with-nth 1
-				--prompt "  SESSION  ➜  "
-				--pointer "  "
-				--marker "  "
-				--border rounded
-				--border-label " Recent Neovim Sessions "
-				--border-label-pos 2
-				--preview "echo {3} | base64 -d"
-				--preview-window "right:50%:wrap"
-				--preview-label " Preview "
-				--color "fg:white,bg:-1,hl:magenta,fg+:bright-white,bg+:-1,hl+:bright-magenta,prompt:yellow,pointer:bright-yellow,marker:green,spinner:cyan,info:cyan,header:grey,border:bright-black,label:cyan"
-				--height 80%
-				--layout reverse
-				--info inline-right
-				--separator "─"
-			| str trim
-		)
+		with-env { SHELL: /bin/sh } {
+			$lines | ^fzf ...$fzf_args | str trim
+		}
 	} catch {
 		''
 	}
